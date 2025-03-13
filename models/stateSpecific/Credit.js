@@ -1,0 +1,46 @@
+const mongoose = require('mongoose');
+
+const CreditSchema = new mongoose.Schema({
+    tenantId: { 
+        type: mongoose.Schema.Types.ObjectId, 
+        ref: "Tenant", 
+        default: null,  // Default to null if not assigned
+        index: true     // Ensures fast lookup
+    },
+    user: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        required: true,
+    },
+    mealPlan: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'MealPlan',
+        default: null,  // Initially, meal plan can be null
+    },
+    availableCredits: {
+        type: Number,
+        required: true,
+    },
+    usedCredits: {
+        type: Number,
+        default: 0,
+    },
+    lowCreditThreshold: {
+        type: Number,
+        default: 5,
+    },
+    mealPlanValidity: {  // Only populate if meal plan exists
+        type: Number,
+        default: null,
+    },
+    mealPlanExpiryDate: {  // Only populate if meal plan exists
+        type: Date,
+        default: null,
+    },
+}, {
+    timestamps: true, // Automatically adds createdAt and updatedAt fields
+});
+CreditSchema.index({ tenantId: 1, date: -1 });
+
+// module.exports = mongoose.model('Credit', CreditSchema);
+module.exports = CreditSchema;

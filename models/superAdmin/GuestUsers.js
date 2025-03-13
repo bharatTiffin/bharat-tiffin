@@ -1,0 +1,59 @@
+
+// // const mongoose = require("mongoose");
+
+// // const GuestUserSchema = new mongoose.Schema({
+// //     email: { type: String, required: true, unique: true },
+// //     password: { type: String, required: true },
+// //     tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", default: null },
+// //     role: { type: String, enum: ["guest","customer", "delivery"], required: true },
+// //     name: { type: String },
+// //     address: { type: String },
+// //     contact: { type: String },
+// //     mealPreferences: { type: String },
+// //     fcmToken: { type: String },
+// //     createdAt: { type: Date, default: Date.now },
+// // });
+
+
+// // module.exports = mongoose.model("GuestUser", GuestUserSchema);
+
+// const mongoose = require("mongoose");
+
+// const GuestUserSchema = new mongoose.Schema({
+//     email: { type: String, required: true, unique: true, index: true }, // Indexed for fast lookups
+//     password: { type: String, required: true },
+//     tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", default: null, index: true }, // Indexed for performance
+//     state:{ type:String },
+//     role: { type: String, enum: ["guest", "customer", "delivery"], required: true },
+//     name: { type: String },
+//     address: { type: String },
+//     contact: { type: String },
+//     mealPreferences: { type: String },
+//     fcmToken: { type: String },
+//     createdAt: { type: Date, default: Date.now },
+// });
+
+// GuestUserSchema.index({ email: 1 }); // Ensure email lookup is fast
+
+// module.exports = mongoose.model("GuestUser", GuestUserSchema);
+
+const mongoose = require("mongoose");
+
+const GuestUserSchema = new mongoose.Schema({
+    email: { type: String, required: true, unique: true, index: true }, // Indexed for fast lookups
+    password: { type: String, required: true }, // Ensure it's hashed
+    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", default: null, index: true }, // Indexed
+    state: { type: String },
+    role: { type: String, enum: ["guest", "customer", "delivery"], required: true },
+    name: { type: String },
+    address: { type: String },
+    contact: { type: String },
+    mealPreferences: { type: String },
+    fcmToken: { type: String },
+    createdAt: { type: Date, default: Date.now },
+});
+
+// Ensure fast queries using indexing
+GuestUserSchema.index({ email: 1 });
+
+module.exports = mongoose.model("GuestUser", GuestUserSchema);

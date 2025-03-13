@@ -1,0 +1,98 @@
+
+const express = require('express');
+const app = express();
+require("dotenv").config();
+const stripe = require("stripe")("sk_test_51QcLAFSEdSgPvqXOiNJlXGZM9YmI3dBMLg85xbbtKyV1j62itxlMetUKcYGA5wsmXPRVpbi6S1bE6QObt7qSsaNH00GbFCtPEF");
+const admin = require('firebase-admin');  
+const mongoose = require("mongoose");
+
+// Firebase Admin Configuration
+const serviceAccount = {
+  type: process.env.FIREBASE_TYPE,
+  project_id: process.env.FIREBASE_PROJECT_ID,
+  private_key_id: process.env.FIREBASE_PRIVATE_KEY_ID,
+  private_key: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+  client_email: process.env.FIREBASE_CLIENT_EMAIL,
+  client_id: process.env.FIREBASE_CLIENT_ID,
+  auth_uri: process.env.FIREBASE_AUTH_URI,
+  token_uri: process.env.FIREBASE_TOKEN_URI,
+  auth_provider_x509_cert_url: process.env.FIREBASE_AUTH_PROVIDER_X509_CERT_URL,
+  client_x509_cert_url: process.env.FIREBASE_CLIENT_X509_CERT_URL,
+  universe_domain: process.env.FIREBASE_UNIVERSE_DOMAIN
+};
+
+admin.initializeApp({
+  credential: admin.credential.cert(serviceAccount),
+});
+module.exports = admin;
+
+// Middleware to parse JSON request body
+app.use(express.json());
+
+// Enable CORS
+const cors = require('cors');
+app.use(cors());
+
+
+
+// --------------------------- SUPER ADMIN -----------------------------
+// Import Routes
+const superAdminauthRoutes = require('./routes/superAdmin/authRoutes');
+const superAdminStateRoutes = require('./routes/superAdmin/stateRoutes');
+const superAdminTenantRoutes = require('./routes/superAdmin/tenantRoutes');
+
+//Admin Routes
+app.use('/api/superadmin', superAdminauthRoutes);  // SuperAdmin Authentication (Register & Login)
+app.use('/api/superadmin', superAdminStateRoutes);  // SuperAdmin State
+app.use('/api/superadmin', superAdminTenantRoutes);  // SuperAdmin Tenants
+
+
+// -----------------------------------------------------------------------
+// ----------------------------- ADMIN -----------------------------------
+// Import Routes
+const adminauthRoutes = require('./routes/admin/authRoutes');
+const adminMealPlan = require("./routes/admin/mealPlanRoutes")
+
+
+//Admin Routes
+app.use('/api/admin', adminauthRoutes);  // Admin Authentication (Register & Login)
+app.use('/api/admin', adminMealPlan);  // Admin create Meal Plan
+
+// -----------------------------------------------------------------------
+
+
+
+// ----------------------------- User -----------------------------------
+// Import Routes
+const userauthRoutes = require('./routes/user/authRoutes');
+
+
+//User Routes
+app.use('/api/user', userauthRoutes);  // User Authentication (Register & Login)
+
+// -----------------------------------------------------------------------
+
+// Default route
+app.get("/", (req, res) => {
+  res.send(`<h1>This is HOMEPAGE</h1>`);
+});
+
+// Connect to the database
+const connect = async () => {
+  try {
+    console.log("MONGODB_URL", process.env.BASE_MONGO_URI);
+    await mongoose.connect(`${process.env.BASE_MONGO_URI}superadmin-db`);
+    console.log('MongoDB Connected');
+  } catch (error) {
+    console.error('Error connecting to MongoDB:', error);
+    process.exit(1); // Exit process with failure
+  }
+};
+connect();
+
+
+app.listen(process.env.PORT, () => {
+  console.log(`Server is started at port ${process.env.PORT} successfully`);
+});
+
+module.exports = app; 
