@@ -71,7 +71,7 @@ exports.loginAdmin = async (req, res) => {
         );
 
         console.log("✅ Admin login successful");
-        return res.status(200).json({ message: "Login successful", token, admin });
+        return res.status(200).json({ success:true,message: "Login successful", token, admin });
 
     } catch (error) {
         console.error("❌ Internal Server Error:", error);

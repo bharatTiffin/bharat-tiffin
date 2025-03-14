@@ -2,6 +2,7 @@
 const jwt = require("jsonwebtoken");
 const bcrpyt = require("bcrypt");
 // const MealPlan = require("../models/MealPlan")
+const mealPlanSchema = require("../../models/stateSpecific/MealPlan");
 
 // const mealPlan = async (req,res) => {
 //     const { name,type, description, credits, price, validity, planType } = req.body;
@@ -81,6 +82,7 @@ const bcrpyt = require("bcrypt");
 // };
 
 const mealPlan = async (req, res) => {
+  const {tenantId} =req.user;
   const { name, type, description, credits, price, validity, planType } = req.body;
   console.log("req.body:", req.body);
 
@@ -96,11 +98,14 @@ const mealPlan = async (req, res) => {
 
       // ✅ Import only the schema (not the model)
       const MealPlanSchema = require("../../models/stateSpecific/MealPlan");
+      // const UserSchema = require("../../models/stateSpecific/User");
 
       // ✅ Attach schema to the tenant DB connection (ensures no model registration in superadmin-db)
       const MealPlan = req.dbConnection.model("MealPlan", MealPlanSchema);
+      // const User = req.dbConnection.model("User", UserSchema);
 
       const newMealPlan = new MealPlan({
+          tenantId,
           name,
           type,
           description,
@@ -124,53 +129,9 @@ const mealPlan = async (req, res) => {
 };
 
 
-
-// const mealPlan = async (req, res) => {
-//   const { name, type, description, credits, price, validity, planType } = req.body;
-//   console.log("req.body:", req.body);
-
-//   try {
-//       // Validate incoming data
-//       if (!name || !description || !credits || !price || !validity || !planType) {
-//           return res.status(400).json({ message: "All fields are required" });
-//       }
-
-//       // Extract tenantId from the verified admin
-//       const tenantId = req.user.tenantId;
-//       console.log("Tenant ID:", tenantId);
-
-//       // Get the meal plan model for the correct tenant database
-//       const MealPlan = req.dbConnection.model("MealPlan", require("../../models/stateSpecific/MealPlan").schema);
-
-//       // Create a new meal plan instance
-//       const newMealPlan = new MealPlan({
-//           tenantId,  // Assign the extracted tenantId
-//           name,
-//           type,
-//           description,
-//           credits,
-//           price,
-//           validity,
-//           planType,
-//       });
-//       console.log("Saving meal plan:", newMealPlan);
-
-//       // Save to the database
-//       await newMealPlan.save();
-
-//       return res.status(201).json({
-//           message: "Meal Plan created successfully",
-//           mealPlan: newMealPlan,
-//       });
-//   } catch (error) {
-//       console.error(error);
-//       return res.status(500).json({ message: "Server Error" });
-//   }
-// };
-
 const getAllMealPlans = async (req, res) => {
   try {
-    const MealPlan = req.dbConnection.model("MealPlan", require("../../models/stateSpecific/MealPlan").schema);
+    const MealPlan = req.dbConnection.model("MealPlan", mealPlanSchema);
     const mealPlans = await MealPlan.find();
 
     if (!mealPlans || mealPlans.length === 0) {

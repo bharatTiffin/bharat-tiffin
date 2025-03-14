@@ -52,11 +52,13 @@ app.use('/api/superadmin', superAdminTenantRoutes);  // SuperAdmin Tenants
 // Import Routes
 const adminauthRoutes = require('./routes/admin/authRoutes');
 const adminMealPlan = require("./routes/admin/mealPlanRoutes")
+const deliveryRoutes = require("./routes/admin/deliveryRoutes")
 
 
 //Admin Routes
 app.use('/api/admin', adminauthRoutes);  // Admin Authentication (Register & Login)
 app.use('/api/admin', adminMealPlan);  // Admin create Meal Plan
+app.use('/api/admin', deliveryRoutes);  // Admin getDeliveryUser
 
 // -----------------------------------------------------------------------
 
@@ -65,12 +67,29 @@ app.use('/api/admin', adminMealPlan);  // Admin create Meal Plan
 // ----------------------------- User -----------------------------------
 // Import Routes
 const userauthRoutes = require('./routes/user/authRoutes');
+const userMealPurchaseRoutes = require('./routes/user/mealRoutes');
 
 
 //User Routes
 app.use('/api/user', userauthRoutes);  // User Authentication (Register & Login)
+app.use('/api/user', userMealPurchaseRoutes);  // MealPlanPurchase
 
 // -----------------------------------------------------------------------
+
+
+// ----------------------------- Delivery -----------------------------------
+// Import Routes
+const delvieryuserauthRoutes = require('./routes/delivery/authRoutes');
+// const userMealPurchaseRoutes = require('./routes/user/mealRoutes');
+
+
+//User Routes
+app.use('/api/delivery', delvieryuserauthRoutes);  // User Authentication (Register & Login)
+// app.use('/api/delivery', userMealPurchaseRoutes);  // MealPlanPurchase
+
+// -----------------------------------------------------------------------
+
+
 
 // Default route
 app.get("/", (req, res) => {

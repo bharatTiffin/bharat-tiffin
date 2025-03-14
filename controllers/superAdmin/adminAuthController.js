@@ -50,7 +50,7 @@ exports.loginSuperAdmin = async (req, res) => {
         const token = jwt.sign(
             { id: admin._id, role: "superadmin" },
             process.env.JWT_SECRET,
-            { expiresIn: "1d" } // Token expires in 1 day
+            // { expiresIn: "1d" } // Token expires in 1 day
         );
         console.log("success!",token,admin);
         res.json({ message: "Login successful", token, admin,success:true });

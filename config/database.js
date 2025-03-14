@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const connections = {}; // Cache state database connections
 
 const connectToStateDB = async (stateName) => {
-    console.log("Current online connections: ",connections);
+    // console.log("Current online connections: ",connections);
     try {
         // Generate a unique DB name based on the state
         const dbName = `tiffin-service-${stateName.toLowerCase().replace(/\s+/g, "-")}`;

@@ -43,7 +43,10 @@ const GuestUserSchema = new mongoose.Schema({
     email: { type: String, required: true, unique: true, index: true }, // Indexed for fast lookups
     password: { type: String, required: true }, // Ensure it's hashed
     tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", default: null, index: true }, // Indexed
-    state: { type: String },
+    state: { 
+        type: String,
+        default: ""
+    },
     role: { type: String, enum: ["guest", "customer", "delivery"], required: true },
     name: { type: String },
     address: { type: String },

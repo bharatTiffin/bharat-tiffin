@@ -1,6 +1,6 @@
 const jwt = require("jsonwebtoken");
 require("dotenv").config();
-const User = require("../models/User");
+// const User = require("../models/User");
 
 //auth
 exports.auth = async (req, res, next) => {
@@ -25,7 +25,7 @@ exports.auth = async (req, res, next) => {
         //verify the token
         try{
             console.log("Trying to verify the token")
-            const decode =  jwt.verify(token, "Im12@johnkhore");
+            const decode =  jwt.verify(token, process.env.JWT_SECRET);
             console.log("verfied successfully!")
             
             console.log(decode);
