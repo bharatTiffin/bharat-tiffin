@@ -6,27 +6,260 @@ const { connectToStateDB } = require("../../config/database");
 const {superAdminDB} = require("../../config/db");
 const bcrypt = require("bcryptjs");
 
+// const createTenant = async (req, res) => {
+//   try {
+//     const { 
+//       stateName, tenantName, owner, contact, 
+//       razorpayApiKey, razorpaySecretKey, ownerEmail, ownerPassword 
+//     } = req.body;
+
+//     console.log("req: ", req.body);
+
+//     if (!stateName || !tenantName || !owner || !contact || !razorpayApiKey || !razorpaySecretKey || !ownerEmail || !ownerPassword) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Missing required fields",
+//       });
+//     }
+
+//     // Connect to the State DB dynamically
+//     const stateDB = superAdminDB;
+//     const TenantModel = stateDB.model("Tenant", Tenant.schema);
+
+//     // Check if tenant or email already exists
+//     const existingTenant = await TenantModel.findOne({ $or: [{ tenantName }, { ownerEmail }] });
+//     if (existingTenant) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Tenant name or email already exists.",
+//       });
+//     }
+
+//     // Hash the password before saving
+
+//     // Create and save tenant
+//     const newTenant = new TenantModel({
+//       stateName,
+//       tenantId: new mongoose.Types.ObjectId(),
+//       tenantName,
+//       owner,
+//       ownerEmail,
+//       ownerPassword: ownerPassword, // Store hashed password
+//       contact,
+//       razorpayApiKey,
+//       razorpaySecretKey,
+//     });
+
+//     await newTenant.save();
+
+//     res.status(201).json({
+//       success: true,
+//       message: `Tenant '${tenantName}' created in '${stateName}'`,
+//       data: newTenant,
+//     });
+//   } catch (error) {
+//     console.error("❌ Error creating tenant:", error);
+//     res.status(500).json({
+//       success: false,
+//       message: "Error creating tenant",
+//     });
+//   }
+// };
+
+
+
+const Razorpay = require("razorpay");
+require("dotenv").config();
+
+const razorpay = new Razorpay({
+  key_id: "rzp_test_Fazj1lnM4XWuVB",
+  key_secret: "jVAFLzbeT5Bmih4D4m6dcYO6",
+});
+
+// const createTenant = async (req, res) => {
+//   try {
+//     const {
+//       stateName,
+//       tenantName,
+//       owner,
+//       contact,
+//       ownerEmail,
+//       ownerPassword,
+//       bankDetails,
+//       upiId,
+//     } = req.body;
+
+//     console.log("Request received: ", req.body);
+
+//     if (!stateName || !tenantName || !owner || !contact || !ownerEmail || !ownerPassword) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Missing required fields",
+//       });
+//     }
+
+//     // Connect to the State DB dynamically
+//     const stateDB = superAdminDB;
+//     const TenantModel = stateDB.model("Tenant", Tenant.schema);
+
+//     // Check if tenant or email already exists
+//     const existingTenant = await TenantModel.findOne({ $or: [{ tenantName }, { ownerEmail }] });
+//     if (existingTenant) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Tenant name or email already exists.",
+//       });
+//     }
+
+//     // Hash the password
+//     const hashedPassword = await bcrypt.hash(ownerPassword, 10);
+
+//     // Create a Razorpay Sub-Account
+//     const razorpayAccount = await razorpay.accounts.create({
+//       name: tenantName,
+//       email: ownerEmail,
+//       contact: contact,
+//       type: "individual",
+//       legal_business_name: tenantName,
+//     });
+
+//     console.log("Created Razorpay Sub-Account: ", razorpayAccount);
+
+//     // Create and save tenant
+//     const newTenant = new TenantModel({
+//       stateName,
+//       tenantId: new mongoose.Types.ObjectId(),
+//       tenantName,
+//       owner,
+//       ownerEmail,
+//       ownerPassword: hashedPassword,
+//       contact,
+//       razorpayAccountId: razorpayAccount.id,
+//       bankDetails: bankDetails || null,
+//       upiId: upiId || null,
+//     });
+
+//     await newTenant.save();
+
+//     res.status(201).json({
+//       success: true,
+//       message: `Tenant '${tenantName}' created in '${stateName}'`,
+//       data: newTenant,
+//     });
+//   } catch (error) {
+//     console.error("❌ Error creating tenant:", error);
+//     res.status(500).json({
+//       success: false,
+//       message: "Error creating tenant",
+//     });
+//   }
+// };
+
+
+// const createTenant = async (req, res) => {
+//   try {
+//     const {
+//       stateName,
+//       tenantName,
+//       owner,
+//       contact,
+//       ownerEmail,
+//       ownerPassword,
+//       bankDetails,
+//       upiId,
+//     } = req.body;
+
+//     console.log("Request received: ", req.body);
+
+//     if (!stateName || !tenantName || !owner || !contact || !ownerEmail || !ownerPassword) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Missing required fields",
+//       });
+//     }
+
+//     // Connect to the State DB dynamically
+//     const stateDB = superAdminDB;
+//     const TenantModel = stateDB.model("Tenant", Tenant.schema);
+
+//     // Check if tenant or email already exists
+//     const existingTenant = await TenantModel.findOne({ $or: [{ tenantName }, { ownerEmail }] });
+//     if (existingTenant) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Tenant name or email already exists.",
+//       });
+//     }
+
+//     // Hash the password
+//     const hashedPassword = await bcrypt.hash(ownerPassword, 10);
+
+//     // Create a Razorpay Sub-Account
+//     const razorpayAccount = await razorpay.accounts.create({
+//       name: tenantName,
+//       email: ownerEmail,
+//       contact: contact,
+//       type: "business",
+//       legal_business_name: tenantName,
+//     });
+//     console.log("Created Razorpay Sub-Account: ", razorpayAccount);
+
+//     // Create and save tenant
+//     const newTenant = new TenantModel({
+//       stateName,
+//       tenantId: new mongoose.Types.ObjectId(),
+//       tenantName,
+//       owner,
+//       ownerEmail,
+//       ownerPassword: hashedPassword,
+//       contact,
+//       razorpayAccountId: razorpayAccount.id,
+//       bankDetails: bankDetails || null,
+//       upiId: upiId || null,
+//     });
+
+//     await newTenant.save();
+
+//     res.status(201).json({
+//       success: true,
+//       message: `Tenant '${tenantName}' created in '${stateName}'`,
+//       data: newTenant,
+//     });
+//   } catch (error) {
+//     console.error("❌ Error creating tenant:", error);
+//     res.status(500).json({
+//       success: false,
+//       message: "Error creating tenant",
+//     });
+//   }
+// };
+
+
 const createTenant = async (req, res) => {
   try {
-    const { 
-      stateName, tenantName, owner, contact, 
-      razorpayApiKey, razorpaySecretKey, ownerEmail, ownerPassword 
+    const {
+      stateName,
+      tenantName,
+      owner,
+      contact,
+      ownerEmail,
+      ownerPassword,
+      bankDetails,
+      upiId,
     } = req.body;
 
-    console.log("req: ", req.body);
+    console.log("Request received: ", req.body);
 
-    if (!stateName || !tenantName || !owner || !contact || !razorpayApiKey || !razorpaySecretKey || !ownerEmail || !ownerPassword) {
+    if (!stateName || !tenantName || !owner || !contact || !ownerEmail || !ownerPassword) {
       return res.status(400).json({
         success: false,
         message: "Missing required fields",
       });
     }
 
-    // Connect to the State DB dynamically
     const stateDB = superAdminDB;
     const TenantModel = stateDB.model("Tenant", Tenant.schema);
 
-    // Check if tenant or email already exists
     const existingTenant = await TenantModel.findOne({ $or: [{ tenantName }, { ownerEmail }] });
     if (existingTenant) {
       return res.status(400).json({
@@ -35,19 +268,36 @@ const createTenant = async (req, res) => {
       });
     }
 
-    // Hash the password before saving
+    const hashedPassword = await bcrypt.hash(ownerPassword, 10);
 
-    // Create and save tenant
+    // Razorpay Test Mode Handling
+    // const isTestMode = process.env.RAZORPAY_KEY_ID.startsWith("rzp_test");
+    let razorpayAccount = "rzp_test_Fazj1lnM4XWuVB";
+
+    // if (!isTestMode) {
+    //   razorpayAccount = await razorpay.accounts.create({
+    //     name: tenantName,
+    //     email: ownerEmail,
+    //     contact: contact,
+    //     type: "business",
+    //     legal_business_name: tenantName,
+    //     business_type: "proprietorship",
+    //   });
+    // }
+
+    console.log("Created Razorpay Sub-Account: ", razorpayAccount);
+
     const newTenant = new TenantModel({
       stateName,
       tenantId: new mongoose.Types.ObjectId(),
       tenantName,
       owner,
       ownerEmail,
-      ownerPassword: ownerPassword, // Store hashed password
+      ownerPassword:hashedPassword,
       contact,
-      razorpayApiKey,
-      razorpaySecretKey,
+      razorpayAccountId: razorpayAccount,
+      bankDetails: bankDetails || null,
+      upiId: upiId || null,
     });
 
     await newTenant.save();
@@ -240,6 +490,8 @@ const deleteTenant = async (req, res) => {
 //     });
 //   }
 // };
+
+
 
 
 // module.exports = { createTenant, getTenantsByState, updateTenant, deleteTenant };

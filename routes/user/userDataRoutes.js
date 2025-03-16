@@ -1,7 +1,7 @@
 const express = require("express")
 const router = express.Router()
 const {
-    getUserData,updateAddress,updateUserLocation,getUserMealPlan
+    getUserData,updateAddress,updateUserLocation,getUserMealPlan,getRazorpayKey
 } = require("../../controllers/user/userController")
 
 const { auth } = require("../../middlewares/auth")
@@ -12,7 +12,7 @@ router.post("/updateAddress", auth,tenantMiddleware,updateAddress)
 router.post("/updateUserLocation", auth,tenantMiddleware,updateUserLocation)
 router.get("/getUserMealPlan", auth,tenantMiddleware,getUserMealPlan)
 
-
+router.post("/tenant/getRazorpayKey",auth, getRazorpayKey);
 
 
 module.exports = router;

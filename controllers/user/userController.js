@@ -248,6 +248,32 @@ const getUserMealPlan = async (req, res) => {
 
 
 
+const Tenants = require("../../models/superAdmin/Tenants");
+
+const getRazorpayKey = async (req, res) => {
+    try {
+      const { tenantId } = req.body;
+      if (!tenantId) {
+        return res.status(400).json({ success: false, message: "Tenant ID is required" });
+      }
+  
+      const tenant = await Tenants.findOne({ tenantId });
+      console.log("tenantId: ");
+  
+      if (!tenant || !tenant.razorpayAccountId) {
+        return res.status(404).json({ success: false, message: "Tenant or Razorpay account not found" });
+      }
+      
+      res.status(200).json({ success: true, key: tenant.razorpayAccountId });
+    } catch (error) {
+      console.error("Error fetching Razorpay key:", error);
+      res.status(500).json({ success: false, message: "Error fetching Razorpay key" });
+    }
+};
+  
 
 
-module.exports = {getUserData,updateAddress,updateUserLocation,getUserMealPlan};
+
+
+
+module.exports = {getUserData,updateAddress,updateUserLocation,getUserMealPlan,getRazorpayKey};

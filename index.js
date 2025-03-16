@@ -28,11 +28,11 @@ module.exports = admin;
 
 // Middleware to parse JSON request body
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 // Enable CORS
 const cors = require('cors');
 app.use(cors());
-
 
 
 // --------------------------- SUPER ADMIN -----------------------------
@@ -80,6 +80,7 @@ const userauthRoutes = require('./routes/user/authRoutes');
 const userMealPurchaseRoutes = require('./routes/user/mealRoutes');
 const userdeliveryRoute = require('./routes/user/deliveryRoutes');
 const userDataRoutes = require('./routes/user/userDataRoutes');
+const userPaymentRoute = require('./routes/user/paymentRoutes');
 
 
 //User Routes
@@ -87,6 +88,7 @@ app.use('/api/user', userauthRoutes);  // User Authentication (Register & Login)
 app.use("/api/user",userDataRoutes)
 app.use('/api/user', userMealPurchaseRoutes);  // MealPlanPurchase
 app.use('/api/user', userdeliveryRoute);  // Deliveiresget
+app.use('/api/user/payment', userPaymentRoute);  // Payment
 
 // -----------------------------------------------------------------------
 

@@ -89,7 +89,7 @@ const purchaseMealPlan = async (req, res) => {
               oldCredit.mealPlanValidity = await getMealPlanValidity(mealPlanId,oldDBConnection);
               oldCredit.mealPlanExpiryDate = calculateExpiryDate(oldCredit.mealPlanValidity);
               await oldCredit.save();
-              return res.status(200).json({ success: true, message: "Meal plan updated successfully" });
+              return res.status(200).json({ success: true, message: "Meal plan updated successfully",userId:oldUserId });
             }
           }
 
@@ -122,7 +122,7 @@ const purchaseMealPlan = async (req, res) => {
               // { expiresIn: "12h" }
             );
 
-            return res.status(200).json({ success: true,newToken:guestToken, message: "User tenant updated & meal plan linked" });
+            return res.status(200).json({ success: true,newToken:guestToken, message: "User tenant updated & meal plan linked",userId:oldUserId });
           }
 
           // **CASE 3: Different State → Delete Old User & Create New One**
@@ -179,7 +179,7 @@ const purchaseMealPlan = async (req, res) => {
     // Step 5: Initialize Credit Model with Meal Plan Details
     await createNewCreditEntry(tenantId, newUser._id, mealPlanId, req.dbConnection);
 
-    return res.status(201).json({ success: true,newToken:guestToken, message: "Meal plan purchased successfully", user: newUser });
+    return res.status(201).json({ success: true,newToken:guestToken, message: "Meal plan purchased successfully", user: newUser,userId:newUser._id });
   } catch (error) {
     console.error("Error purchasing meal plan:", error);
     return res.status(500).json({ success: false, message: "Server error while purchasing meal plan" });

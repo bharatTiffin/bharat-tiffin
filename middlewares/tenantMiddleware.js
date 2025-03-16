@@ -75,6 +75,7 @@ const AttendanceSchema = require("../models/stateSpecific/Attendance");
 const EmployeeSchema = require("../models/stateSpecific/Employee");
 const mealSchema =require("../models/stateSpecific/Meal")
 const MealOptOutSchema =require("../models/stateSpecific/MealOptOut")
+const PaymentSchema = require("../models/stateSpecific/Payment")
 
 const mongoose = require('mongoose');
 
@@ -112,6 +113,8 @@ const tenantMiddleware = async (req, res, next) => {
             Meal: req.dbConnection.model("Meal", mealSchema),
             MealOptOut: req.dbConnection.model("MealOptOut", MealOptOutSchema),
             Delivery: req.dbConnection.model("Delivery", DeliverySchema),
+            Payment: req.dbConnection.model("Payment", PaymentSchema),
+            
         };
 
 
