@@ -5,7 +5,9 @@ const CreditSchema = require("../../models/stateSpecific/Credit");
 const MealPlanSchema = require("../../models/stateSpecific/MealPlan");
 const DeliverySchema = require("../../models/stateSpecific/Delivery");
 
-const admin = require("firebase-admin");
+// const admin = require("firebase-admin");
+const admin = require('../../index');
+
 
 const getDeliveryUsers = async (req, res) => {
     try {
@@ -160,24 +162,24 @@ const assignDelivery = async (req, res) => {
         }
 
         // Send notifications to delivery persons
-        // const notificationPromises = Object.values(deliveryNotifications).map(async ({ fcmToken, assignments }) => {
-        //     const message = {
-        //         notification: {
-        //             title: 'New Delivery Assignments',
-        //             body: `You have ${assignments.length} new delivery assignments.`,
-        //         },
-        //         token: fcmToken,
-        //     };
+        const notificationPromises = Object.values(deliveryNotifications).map(async ({ fcmToken, assignments }) => {
+            const message = {
+                notification: {
+                    title: 'New Delivery Assignments',
+                    body: `You have ${assignments.length} new delivery assignments.`,
+                },
+                token: fcmToken,
+            };
 
-        //     try {
-        //         const response = await admin.messaging().send(message);
-        //         console.log('Notification sent successfully:', response);
-        //     } catch (error) {
-        //         console.error('Error sending notification:', error);
-        //     }
-        // });
+            try {
+                const response = await admin.messaging().send(message);
+                console.log('Notification sent successfully:', response);
+            } catch (error) {
+                console.error('Error sending notification:', error);
+            }
+        });
 
-        // await Promise.all(notificationPromises);
+        await Promise.all(notificationPromises);
 
         // Respond with saved deliveries
         res.status(201).json({
@@ -206,7 +208,7 @@ const getAllDeliveries = async (req, res) => {
             .exec();
 
         if (!deliveries.length) {
-            return res.status(404).json({
+            return res.status(200).json({
                 success: false,
                 message: "No deliveries found.",
             });
@@ -264,8 +266,131 @@ const getAllDeliveries = async (req, res) => {
     }
 };
 
+const deleteDelivery = async (req, res) => {
+    console.log("!2345")
+    try {
+      const { deliveryId, customerId } = req.params;
+  
+      if (!deliveryId || !customerId) {
+        return res.status(400).json({ message: 'Delivery ID and Customer ID are required.' });
+      }
+      const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
+      const delivery = await Delivery.findOneAndDelete({
+        deliveryPerson: deliveryId,
+        customer: customerId,
+      });
+  
+      if (!delivery) {
+        return res.status(404).json({ message: 'Delivery not found.' });
+      }
+  
+      res.status(200).json({ message: 'Delivery deleted successfully.' });
+    } catch (error) {
+      console.error('Error deleting delivery:', error);
+      res.status(500).json({ message: 'Server error while deleting delivery.' });
+    }
+};
+
+
+//Testing done working
+const adminReportMissedTiffins = async(req,res)=>{
+    try {
+        const { tenantId } = req.user;
+        const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
+        const User = req.dbConnection.model("User", UserSchema);
+        // Query the Delivery collection to find all deliveries with status 'Missed'
+        const missedDeliveries = await Delivery.find({  
+            tenantId,
+            $or: [
+            { status: 'Missed' },
+            { collectionStatus: 'Not Found' }
+        ] })
+            .populate('customer', 'name contact')  // Optionally populate customer details
+            .populate('deliveryPerson', 'name contact'); // Optionally populate deliveryPerson details
+        
+        // Check if there are any missed deliveries
+        if (missedDeliveries.length === 0) {
+            return res.status(404).json({ message: 'No missed deliveries found' });
+        }
+        
+        // Send the missed deliveries as a response
+        return res.status(200).json(missedDeliveries);
+    } catch (error) {
+        console.error(error);
+        return res.status(500).json({ message: 'Server error' });
+    }
+}
+
+
+//Testing done -Error -> FirebaseMessagingError: The registration token is not a valid FCM registration token
+const refundCredits = async (req, res) => {
+    console.log("1");
+    const { deliveryId } = req.body;
+    const { tenantId } = req.user;
+    const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
+    const Credit = req.dbConnection.model("Credit", CreditSchema);
+    const User = req.dbConnection.model("User", UserSchema);
+
+    try {
+        // Step 1: Fetch the delivery (Ensuring tenant security)
+        const delivery = await Delivery.findOne({ _id: deliveryId, tenantId }).populate('customer');
+        if (!delivery) {
+            return res.status(404).json({ message: 'Delivery not found' });
+        }
+
+        // Check if the refund has already been processed
+        if (delivery.isRefunded) {
+            return res.status(400).json({ message: 'Refund already processed for this delivery' });
+        }
+
+        const customerId = delivery.customer._id;
+
+    console.log("2");
+        // Step 2: Update credits (Ensuring tenant security)
+        const credit = await Credit.findOne({ user: customerId, tenantId });
+        if (!credit) {
+            return res.status(404).json({ message: 'Credit record not found' });
+        }
+
+        credit.availableCredits += 1;
+        await credit.save();
+
+        // Step 3: Fetch FCM token (Ensuring tenant security)
+        const customer = await User.findOne({ _id: customerId, tenantId });
+        if (!customer || !customer.fcmToken) {
+            return res.status(404).json({ message: 'Customer or FCM token not found' });
+        }
+    console.log("3");
+        // Step 4: Send notification
+        const message = {
+            notification: {
+                title: 'Credit Refunded',
+                body: '1 credit has been refunded to your account successfully!',
+            },
+            data: {
+                Message: "Refunded",
+            },
+            token: customer.fcmToken,
+        };
+
+    console.log("4");
+
+        await admin.messaging().send(message);
+
+    console.log("5");
+
+        // Step 5: Mark refund as processed
+        delivery.isRefunded = true;
+        await delivery.save();
+
+        res.status(200).json({ message: 'Credit refunded and notification sent successfully' });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'Internal server error', error: error.message });
+    }
+};
 
 
 
 
-module.exports = { getDeliveryUsers,getTiffinSystemCustomers, assignDelivery, getAllDeliveries};
+module.exports = { getDeliveryUsers,getTiffinSystemCustomers, assignDelivery, getAllDeliveries,deleteDelivery,adminReportMissedTiffins,refundCredits};

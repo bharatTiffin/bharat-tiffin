@@ -43,6 +43,13 @@ const GuestUserSchema = new mongoose.Schema({
     email: { type: String, required: true, unique: true, index: true }, // Indexed for fast lookups
     password: { type: String, required: true }, // Ensure it's hashed
     tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", default: null, index: true }, // Indexed
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    fcmToken: {  
+        type: String,
+        required: function() {
+            return this.role === "customer" || this.role === "delivery" || this.role === "guest";
+        },
+    },
     state: { 
         type: String,
         default: ""
@@ -52,7 +59,7 @@ const GuestUserSchema = new mongoose.Schema({
     address: { type: String },
     contact: { type: String },
     mealPreferences: { type: String },
-    fcmToken: { type: String },
+    // fcmToken: { type: String },
     createdAt: { type: Date, default: Date.now },
 });
 

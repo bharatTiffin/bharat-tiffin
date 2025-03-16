@@ -8,6 +8,7 @@ const {
 } = require("../../controllers/superAdmin/tenantController");
 
 const { verifySuperAdmin } = require("../../middlewares/superadminAuth");
+const { auth } = require("../../middlewares/auth");
 
 const router = express.Router();
 
@@ -15,7 +16,7 @@ const router = express.Router();
 router.post("/tenant/create", verifySuperAdmin, createTenant);
 
 // Get all tenants for a state
-router.get("/tenants/:stateName", verifySuperAdmin, getTenantsByState);
+router.get("/tenants/:stateName", getTenantsByState);
 
 // Update a tenant (e.g., change details, deactivate)
 // router.put("/tenant/:id", verifySuperAdmin, updateTenant);

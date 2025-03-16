@@ -3,6 +3,9 @@ const jwt = require("jsonwebtoken");
 const bcrpyt = require("bcrypt");
 // const MealPlan = require("../models/MealPlan")
 const mealPlanSchema = require("../../models/stateSpecific/MealPlan");
+const MealOptOutSchema = require("../../models/stateSpecific/MealOptOut");
+const UserSchema = require("../../models/stateSpecific/User");
+
 
 // const mealPlan = async (req,res) => {
 //     const { name,type, description, credits, price, validity, planType } = req.body;
@@ -131,8 +134,9 @@ const mealPlan = async (req, res) => {
 
 const getAllMealPlans = async (req, res) => {
   try {
+    const { tenantId } = req.user; 
     const MealPlan = req.dbConnection.model("MealPlan", mealPlanSchema);
-    const mealPlans = await MealPlan.find();
+    const mealPlans = await MealPlan.find({ tenantId });
 
     if (!mealPlans || mealPlans.length === 0) {
       return res.status(404).json({ success: false, message: 'No meal plans found' });
@@ -145,14 +149,16 @@ const getAllMealPlans = async (req, res) => {
   }
 };
 
-
+//testing left
 const deleteMealPlan = async (req, res) => {
   try {
+    const { tenantId } = req.user; 
     const { id } = req.params; // Extract the meal plan ID from request params
     console.log("id:",id);
     const MealPlan = req.dbConnection.model("MealPlan", require("../../models/stateSpecific/MealPlan").schema);
+    const deletedMealPlan = await MealPlan.findOneAndDelete({ _id: id, tenantId });
     // Find and delete the meal plan
-    const deletedMealPlan = await MealPlan.findByIdAndDelete(id);
+    // const deletedMealPlan = await MealPlan.findByIdAndDelete(id);
 
     if (!deletedMealPlan) {
       return res.status(404).json({
@@ -178,7 +184,57 @@ const deleteMealPlan = async (req, res) => {
 };
 
 
+// Testing done working
+const getOptOutReports = async (req, res) => {
+  try {
+    const MealOptOut = req.dbConnection.model("MealOptOut", MealOptOutSchema);
+    const User = req.dbConnection.model("User", UserSchema);
+      const optOuts = await MealOptOut.find({ tenantId: req.user.tenantId })
+          .populate('customer', 'name email contact')  // Populate customer details
+          .sort({ date: -1 });  // Sort by most recent opt-outs
+
+      if (optOuts.length === 0) {
+          return res.status(404).json({ message: 'No opt-outs found' });
+      }
+
+      return res.status(200).json(optOuts);
+  } catch (error) {
+      console.error(error);
+      return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+//testing left
+const deleteOptOutById = async (req, res) => {
+  try {
+      const { MealOptOut } = req.models; // Access the model dynamically
+      const { id } = req.body;  // Get opt-out record ID from request body
+      const tenantId = req.user.tenantId; // Get tenantId from req.user
+
+      if (!tenantId) {
+          return res.status(400).json({ message: 'Tenant ID is required' });
+      }
+
+      // Ensure tenantId and id are valid ObjectIds
+      const mongoose = require("mongoose");
+      const tenantIdObject = new mongoose.Types.ObjectId(tenantId);
+      const optOutIdObject = new mongoose.Types.ObjectId(id);
+
+      // Find and delete the record that matches both `id` and `tenantId`
+      const optOutRecord = await MealOptOut.findOneAndDelete({ _id: optOutIdObject, tenantId: tenantIdObject });
+
+      if (!optOutRecord) {
+          return res.status(404).json({ message: 'Opt-out record not found or does not belong to your tenant' });
+      }
+
+      return res.status(200).json({ message: 'Opt-out record deleted successfully' });
+  } catch (error) {
+      console.error(error);
+      return res.status(500).json({ message: 'Server error' });
+  }
+};
+;
 
 
-module.exports = { mealPlan,getAllMealPlans,deleteMealPlan};
+module.exports = { mealPlan,getAllMealPlans,deleteMealPlan,getOptOutReports,deleteOptOutById};
 

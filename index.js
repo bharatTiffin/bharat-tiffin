@@ -53,12 +53,22 @@ app.use('/api/superadmin', superAdminTenantRoutes);  // SuperAdmin Tenants
 const adminauthRoutes = require('./routes/admin/authRoutes');
 const adminMealPlan = require("./routes/admin/mealPlanRoutes")
 const deliveryRoutes = require("./routes/admin/deliveryRoutes")
+const customerRoutes = require("./routes/admin/customerRoutes")
+const mealExpenseRoutes = require("./routes/admin/expenseRoutes")
+const attandanceRoutes = require("./routes/admin/attandanceRoutes")
+const todayMealRoutes = require("./routes/admin/todayMealRoutes")
+const dashboardRoutes = require("./routes/admin/dashboardRoutes")
 
 
 //Admin Routes
 app.use('/api/admin', adminauthRoutes);  // Admin Authentication (Register & Login)
 app.use('/api/admin', adminMealPlan);  // Admin create Meal Plan
 app.use('/api/admin', deliveryRoutes);  // Admin getDeliveryUser
+app.use('/api/admin', customerRoutes);  // Admin Customers
+app.use('/api/admin', mealExpenseRoutes);  // Admin mealExpenseTracker
+app.use('/api/admin', attandanceRoutes);  // Admin Employee Attandance
+app.use('/api/admin', todayMealRoutes);  // Admin Todays Meal
+app.use('/api/admin', dashboardRoutes);  // Admin Dashboard Data
 
 // -----------------------------------------------------------------------
 
@@ -68,11 +78,15 @@ app.use('/api/admin', deliveryRoutes);  // Admin getDeliveryUser
 // Import Routes
 const userauthRoutes = require('./routes/user/authRoutes');
 const userMealPurchaseRoutes = require('./routes/user/mealRoutes');
+const userdeliveryRoute = require('./routes/user/deliveryRoutes');
+const userDataRoutes = require('./routes/user/userDataRoutes');
 
 
 //User Routes
 app.use('/api/user', userauthRoutes);  // User Authentication (Register & Login)
+app.use("/api/user",userDataRoutes)
 app.use('/api/user', userMealPurchaseRoutes);  // MealPlanPurchase
+app.use('/api/user', userdeliveryRoute);  // Deliveiresget
 
 // -----------------------------------------------------------------------
 

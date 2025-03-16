@@ -1,21 +1,21 @@
 const express = require("express")
 const router = express.Router()
 const {
-  login,
-  signup,
-//   forgetPassword,
-//   resetPassword
-} = require("../../controllers/user/authController")
+    updateDeliveryStatus,closeTiffinModal,getDeliverUserData,notifyCustomerTiffin,getDeliveryDetails,getNotCollectedDeliveriesByUserId,updateDeliveryCollectionStatus
+} = require("../../controllers/user/mealController")
 
-// const { tenantMiddleware } = require("../../middlewares/tenantMiddleware")
+const { auth,isDeliveryBoy,isCustomer } = require("../../middlewares/auth")
+const {tenantMiddleware}= require("../../middlewares/tenantMiddleware")
 
-// Route for user login
-router.post("/login", login)
+router.get("/getDeliverUserData", auth,isDeliveryBoy,tenantMiddleware,getDeliverUserData)
+router.post("/notifyCustomerTiffin", auth,tenantMiddleware,notifyCustomerTiffin)
+router.post("/updateDeliveryStatus", auth,tenantMiddleware,updateDeliveryStatus)
+router.post("/closeTiffinModal", auth,tenantMiddleware,closeTiffinModal)
+router.post("/getDeliveryDetails", auth,isCustomer,tenantMiddleware,getDeliveryDetails)
+router.get("/getNotCollectedDeliveriesByUserId", auth,isDeliveryBoy,tenantMiddleware,getNotCollectedDeliveriesByUserId)
+router.post("/collectionStatus", auth,isDeliveryBoy,tenantMiddleware,updateDeliveryCollectionStatus)
 
-// Route for user signup
-router.post("/signup", signup)
 
-// router.post("/forgotpassword", forgetPassword)
-// router.post("/resetPassword/:token", resetPassword)
 
-module.exports = router
+
+module.exports = router;

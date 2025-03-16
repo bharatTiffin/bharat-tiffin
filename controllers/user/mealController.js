@@ -2,231 +2,26 @@
 // const MealPlan = require("../models/MealPlan");
 const Tenant = require("../../models/superAdmin/Tenants");
 const GuestUser = require("../../models/superAdmin/GuestUsers");
+const UserSchema = require("../../models/stateSpecific/User");
 const mealPlanSchema = require("../../models/stateSpecific/MealPlan");
-const mealCreditSchema = require("../../models/stateSpecific/Credit");
+const CreditSchema = require("../../models/stateSpecific/Credit");
+const MealOptOutSchema = require("../../models/stateSpecific/MealOptOut");
+const DeliverySchema = require("../../models/stateSpecific/Delivery");
 const { connectToStateDB } = require("../../config/database");
 const jwt = require("jsonwebtoken");
-
 const mongoose = require('mongoose');
+// const admin = require("firebase-admin");
+const admin = require('../../index');
 
 
-
-// const purchaseMealPlan = async (req, res) => {
-//     try {
-//       const { tenantId,mealPlanId } = req.body;
-//       const guestUserId = req.user.id;
-//       const stateName = req.header("stateName");
-  
-//       if (!tenantId || !guestUserId || !stateName) {
-//         console.log("tenantId",tenantId);
-//         console.log("guestUserId",guestUserId);
-//         console.log("stateName",stateName);
-//         return res.status(400).json({ success: false, message: "Missing required parameters" });
-//       }
-  
-//       // Step 1: Get Guest User from Super Admin DB
-//       const guestUser = await GuestUser.findById(guestUserId);
-//       if (!guestUser) {
-//         return res.status(404).json({ success: false, message: "Guest user not found" });
-//       }
-  
-//       const { email, password, role, name, address, contact, mealPreferences, fcmToken } = guestUser;
-  
-//       // Step 2: Handle Past User (If tenantId is not null, means user has past)
-//       if (guestUser.tenantId) {
-//         console.log("Handling Past History of User!")
-//         const oldTenant = await Tenant.findOne({ _id: guestUser.tenantId });
-//         if (oldTenant) {
-//           const oldStateName = oldTenant.stateName;
-//           const oldDBConnection = req.getDBConnection(oldStateName, guestUser.tenantId);
-  
-//           const OldUser = oldDBConnection.model("User", UserSchema);
-//           await OldUser.deleteOne({ email });
-//         }
-//       }
-  
-//       // Step 3: Create New User in the Current State DB
-//       const UserSchema = require("../../models/stateSpecific/User");
-//       const User = req.dbConnection.model("User", UserSchema);
-//     //   const stateDBConnection = req.getDBConnection(stateName, tenantId);
-//     //   const User = stateDBConnection.model("User", UserSchema);
-  
-//       const newUser = new User({
-//         tenantId,
-//         state: stateName,
-//         email,
-//         password,
-//         role,
-//         name,
-//         address,
-//         contact,
-//         mealPreferences,
-//         fcmToken
-//       });
-  
-//       await newUser.save();
-  
-//       // Step 4: Update GuestUser in Super Admin DB with new state & tenantId
-//       guestUser.tenantId = tenantId;
-//       guestUser.state = stateName;
-//       await guestUser.save();
-  
-//        // Step 5: Initialize Credit Model with Meal Plan Details
-//         const CreditSchema = require("../../models/stateSpecific/Credit");
-//         const MealPlanSchema = require("../../models/stateSpecific/MealPlan");
-//         const MealPlan = req.dbConnection.model("MealPlan", MealPlanSchema);
-//         const Credit = req.dbConnection.model("Credit", CreditSchema);
-
-
-//        // Fetch the new meal plan details
-//        const newMealPlan = await MealPlan.findById(mealPlanId);
-//        if (!newMealPlan) {
-//            return res.status(404).json({ success: false, message: "Meal Plan not found." });
-//        }
-
-//        const expiryDate = new Date();
-//        expiryDate.setDate(expiryDate.getDate() + newMealPlan.validity); // Setting meal plan expiry
-
-//        const newCredit = new Credit({
-//            tenantId:tenantId,
-//            user: newUser._id,
-//            mealPlan: mealPlanId,
-//            availableCredits: newMealPlan.credits, // Reset available credits to plan credits
-//            usedCredits: 0, // Reset used credits to zero
-//            mealPlanValidity: newMealPlan.validity,
-//            mealPlanExpiryDate: expiryDate,
-//        });
-
-//        await newCredit.save();
-
-//        return res.status(201).json({ success: true, message: "Meal plan purchased successfully", user: newUser });
-//     } catch (error) {
-//       console.error("Error purchasing meal plan:", error);
-//       return res.status(500).json({ success: false, message: "Server error while purchasing meal plan" });
-//     }
-//   };
-
-// const purchaseMealPlan = async (req, res) => {
-//   try {
-//     const { tenantId,mealPlanId } = req.body;
-//     const guestUserId = req.user.id;
-//     const stateName = req.header("stateName");
-
-//     if (!tenantId || !guestUserId || !stateName) {
-//       console.log("tenantId",tenantId);
-//       console.log("guestUserId",guestUserId);
-//       console.log("stateName",stateName);
-//       return res.status(400).json({ success: false, message: "Missing required parameters" });
-//     }
-
-//     // Step 1: Get Guest User from Super Admin DB
-//     const guestUser = await GuestUser.findById(guestUserId);
-//     if (!guestUser) {
-//       return res.status(404).json({ success: false, message: "Guest user not found" });
-//     }
-
-//     const { email, password, role, name, address, contact, mealPreferences, fcmToken } = guestUser;
-
-//     // Step 2: Handle Past User (If tenantId is not null, means user has past)
-//     if (guestUser.tenantId) {
-//       console.log("Handling Past History of User!");
-//       const oldTenant = await Tenant.findById(guestUser.tenantId);
-
-//       if (oldTenant) {
-//         const oldStateName = oldTenant.stateName;
-//         let oldDBConnection = req.dbConnection;
-
-//         // If the state has changed, establish a new database connection
-//         if (oldStateName !== stateName) {
-//           oldDBConnection = await connectToStateDB(oldStateName);
-//         }
-
-//         // Access the User and Credit models in the previous state
-//         const UserSchema = require("../../models/stateSpecific/User");
-//         const CreditSchema = require("../../models/stateSpecific/Credit");
-//         const OldUserModel = oldDBConnection.model("User", UserSchema);
-//         const OldCreditModel = oldDBConnection.model("Credit", CreditSchema);
-
-//         // Find and delete the old user
-//         // const oldUser = await OldUserModel.findOne({ email });
-//         const oldUser = await OldUserModel.findOne({ email, tenantId: guestUser.tenantId });
-
-//         if (oldUser) {
-//           const oldUserId = oldUser._id;
-//           await OldUserModel.deleteOne({ _id: oldUserId });
-
-//           // Delete the user's credits as well
-//           await OldCreditModel.deleteOne({ user: oldUserId });
-//         }
-//       }
-//     }
-
-//     // Step 3: Create New User in the Current State DB
-//     const UserSchema = require("../../models/stateSpecific/User");
-//     const User = req.dbConnection.model("User", UserSchema);
-//   //   const stateDBConnection = req.getDBConnection(stateName, tenantId);
-//   //   const User = stateDBConnection.model("User", UserSchema);
-
-//     const newUser = new User({
-//       tenantId,
-//       state: stateName,
-//       email,
-//       password,
-//       role,
-//       name,
-//       address,
-//       contact,
-//       mealPreferences,
-//       fcmToken
-//     });
-
-//     await newUser.save();
-
-//     // Step 4: Update GuestUser in Super Admin DB with new state & tenantId
-//     guestUser.tenantId = tenantId;
-//     guestUser.state = stateName;
-//     await guestUser.save();
-
-//      // Step 5: Initialize Credit Model with Meal Plan Details
-//       const CreditSchema = require("../../models/stateSpecific/Credit");
-      // const MealPlanSchema = require("../../models/stateSpecific/MealPlan");
-      // const MealPlan = req.dbConnection.model("MealPlan", MealPlanSchema);
-//       const Credit = req.dbConnection.model("Credit", CreditSchema);
-
-
-//      // Fetch the new meal plan details
-//      const newMealPlan = await MealPlan.findById(mealPlanId);
-//      if (!newMealPlan) {
-//          return res.status(404).json({ success: false, message: "Meal Plan not found." });
-//      }
-
-//      const expiryDate = new Date();
-//      expiryDate.setDate(expiryDate.getDate() + newMealPlan.validity); // Setting meal plan expiry
-
-//      const newCredit = new Credit({
-//          tenantId:tenantId,
-//          user: newUser._id,
-//          mealPlan: mealPlanId,
-//          availableCredits: newMealPlan.credits, // Reset available credits to plan credits
-//          usedCredits: 0, // Reset used credits to zero
-//          mealPlanValidity: newMealPlan.validity,
-//          mealPlanExpiryDate: expiryDate,
-//      });
-
-//      await newCredit.save();
-
-//      return res.status(201).json({ success: true, message: "Meal plan purchased successfully", user: newUser });
-//   } catch (error) {
-//     console.error("Error purchasing meal plan:", error);
-//     return res.status(500).json({ success: false, message: "Server error while purchasing meal plan" });
-//   }
-// };
 
 
 const purchaseMealPlan = async (req, res) => {
   try {
     const { tenantId, mealPlanId } = req.body;
-    const guestUserId = req.user.id;
+    console.log("req.body:",req.body)
+    console.log("req.user:",req.user)
+    const guestUserId = req.user.guestUserId;
     const stateName = req.header("stateName");
 
     if (!tenantId || !guestUserId || !stateName) {
@@ -321,16 +116,30 @@ const purchaseMealPlan = async (req, res) => {
               await createNewCreditEntry(tenantId, oldUserId, mealPlanId, req.dbConnection);
             }
 
-            return res.status(200).json({ success: true, message: "User tenant updated & meal plan linked" });
+            const guestToken = jwt.sign(
+              { email, id: guestUser.userId,guestUserId:guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
+              process.env.JWT_SECRET,
+              // { expiresIn: "12h" }
+            );
+
+            return res.status(200).json({ success: true,newToken:guestToken, message: "User tenant updated & meal plan linked" });
           }
 
           // **CASE 3: Different State → Delete Old User & Create New One**
           console.log("Handling third case")
           console.log("Different state → Deleting old user & creating new one...");
-          await OldUserModel.deleteOne({ _id: oldUserId });
-          if (oldCredit) {
-            await OldCreditModel.deleteOne({ user: oldUserId });
-          }
+          // await OldUserModel.deleteOne({ _id: oldUserId });
+          // if (oldCredit) {
+          //   await OldCreditModel.deleteOne({ user: oldUserId });
+          // }
+
+            // Delete the specific user using _id and tenantId
+            await OldUserModel.deleteOne({ _id: oldUserId, tenantId: oldUser.tenantId });
+
+            // Delete the corresponding credit entry if it exists
+            if (oldCredit) {
+              await OldCreditModel.deleteOne({ user: oldUserId, tenantId: oldUser.tenantId });
+            }
         }
       }
     }
@@ -357,12 +166,14 @@ const purchaseMealPlan = async (req, res) => {
     // Step 4: Update GuestUser in Super Admin DB with new state & tenantId
     guestUser.tenantId = tenantId;
     guestUser.state = stateName;
+    guestUser.userId = newUser._id;
+    // await GuestUser.findByIdAndUpdate(guestUser._id, { _id: newUser._id });
     await guestUser.save();
 
     const guestToken = jwt.sign(
-          { email, id: guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
+          { email, id: newUser._id,guestUserId:guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
           process.env.JWT_SECRET,
-          { expiresIn: "12h" }
+          // { expiresIn: "12h" }
         );
 
     // Step 5: Initialize Credit Model with Meal Plan Details
@@ -429,4 +240,497 @@ const createNewCreditEntry = async (tenantId, userId, mealPlanId, dbConnection) 
 
 
 
-module.exports = { purchaseMealPlan };
+//testing done working
+const getDeliverUserData = async (req, res) => {
+  try {
+      const userId = req.user.id; // Assuming user ID is available in `req.user`
+      console.log("Fetching deliveries with 'Pending' status for userId:", userId);
+
+      const User = req.dbConnection.model("User", UserSchema);
+      const user = await User.findById(userId).select('name email contact');
+      if (!user) {
+          return res.status(404).json({
+              success: false,
+              message: "User not found",
+          });
+      }
+
+      const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
+      // Find deliveries where deliveryPerson matches userId and status is "Pending"
+      const pendingDeliveries = await Delivery.find({ 
+              deliveryPerson: userId, 
+              tenantId: req.user.tenantId
+              // status: { $eq: "Pending" } // Ensures only "Pending" status is fetched
+          })
+          .populate('customer', 'name address fcmToken latitude longitude contact') // Populate `customer` with relevant fields
+          .select('status collectionStatus date customer deliveryUserResponse'); // Select only required fields
+
+      if (!pendingDeliveries.length) {
+          return res.status(200).json({
+              success: true,
+              message: "No pending deliveries found for the specified delivery person",
+              user: {
+                  name: user.name,
+                  contact: user.contact,
+              }
+          });
+      }
+
+      // Send response with the filtered data
+      res.status(200).json({
+          success: true,
+          message: "Successfully fetched pending deliveries",
+          deliveries: pendingDeliveries,
+          user: {
+              name: user.name,
+              contact: user.contact,
+          }
+      });
+  } catch (error) {
+      console.error("Error fetching pending deliveries:", error);
+      res.status(500).json({
+          success: false,
+          message: "An error occurred while fetching pending deliveries",
+      });
+  }
+};
+
+
+//testing done working
+const notifyCustomerTiffin = async (req, res) => {
+  
+  try {
+      // Extract deliveryId from the request
+      const { deliveryId } = req.body;
+      const {tenantId} = req.user;
+      console.log("1",tenantId,deliveryId);
+
+      const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
+      const User = req.dbConnection.model("User", UserSchema);
+      // Fetch the delivery record from the database
+      // const delivery = await Delivery.findOne(deliveryId).populate('customer');
+      const delivery = await Delivery.findOne({ _id: deliveryId, tenantId }).populate('customer');
+
+      if (!delivery) {
+          return res.status(404).json({
+              success: false,
+              message: 'Delivery not found',
+          });
+      }
+
+      console.log("2");
+
+      // Extract the FCM token from the customer
+      const customer = delivery.customer;
+      const fcmToken = customer.fcmToken;
+
+      console.log("Customer:",customer);
+      console.log("Customer:",fcmToken);
+
+      if (!fcmToken) {
+          return res.status(404).json({
+              success: false,
+              message: 'FCM Token not found for customer',
+          });
+      }
+
+      console.log("3");
+
+      const Credit = req.dbConnection.model("Credit", CreditSchema);
+      // Fetch the customer's credit record
+      const credit = await Credit.findOne({ user: customer._id });
+
+      if (!credit) {
+          return res.status(404).json({
+              success: false,
+              message: 'Credit record not found for customer',
+          });
+      }
+
+      // Check if the customer has sufficient credits
+      if (credit.availableCredits <= 0) {
+          return res.status(400).json({
+              success: false,
+              message: 'Insufficient credits to deduct',
+          });
+      }
+
+      console.log("4");
+      // Deduct one credit
+      credit.availableCredits -= 1;
+
+      // Save the updated credit record
+      await credit.save();
+
+      console.log("5");
+    
+      // Create the notification message
+      const message = {
+          notification: {
+              title: 'Tiffin Delivery Status',
+              body: `Your tiffin delivery status is ${delivery.status}`,
+          },
+          data: {
+              deliveryId: delivery._id.toString(),  // Include deliveryId in the data payload
+          },
+          token: fcmToken, // Send notification to the customer's device
+      };
+      console.log("message: ",message)
+
+      // Send notification via FCM
+      await admin.messaging().send(message);
+
+      // const User = req.dbConnection.model("User", UserSchema);
+      const user = await User.findById(credit.user);
+      if(!user){
+          return res.status(400).json({
+              success: false,
+              message: 'User not found!',
+          });
+      }
+      // user.showTiffinModal=true;
+      
+      // Push the delivery ID into the showTiffinModal array
+      user.showTiffinModal.push(delivery._id.toString());
+      await user.save();
+
+
+      // **Update `deliveryUserResponse` to `true`**
+      delivery.deliveryUserResponse = true;
+      await delivery.save();  // Save the updated delivery document
+
+
+      // Respond back with success
+      res.status(200).json({
+          success: true,
+          message: 'Notification sent successfully to customer',
+      });
+  } catch (error) {
+      // Handle any errors during the operation
+      console.error('Error notifyCustomerTiffin', error);
+      res.status(500).json({
+          success: false,
+          message: 'An error occurred while sending the notification',
+      });
+  }
+};
+
+
+//testing done working
+const updateDeliveryStatus = async (req, res) => {
+  try {
+      const { deliveryId, status } = req.body;
+      console.log("req.body: ",req.body)
+
+      // Check if both deliveryId and status are provided
+      if (!deliveryId || !status) {
+          return res.status(500).json({
+              success: false,
+              message: 'All fields are required!',
+          });
+      }
+
+      const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
+      const delivery = await Delivery.findOne({ 
+        _id: new mongoose.Types.ObjectId(deliveryId), 
+        tenantId: req.user.tenantId 
+      });
+    // const delivery = await Delivery.findById(deliveryId);
+    console.log("delivery: ",delivery);
+      if (!delivery) {
+          return res.status(404).json({
+              success: false,
+              message: 'Delivery not found!',
+          });
+      }
+
+      // Update the delivery status
+      delivery.status = status;
+      await delivery.save();  // Make sure to await the save operation here
+
+
+      // Send a successful response
+      res.status(200).json({
+          success: true,
+          message: "Status updated successfully!",
+      });
+
+  } catch (error) {
+      console.error('Error while updating the delivery Status:', error);
+      res.status(500).json({
+          success: false,
+          message: 'An error occurred while updating the delivery Status',
+      });
+  }
+};
+
+//testing done working
+const closeTiffinModal = async (req, res) => {
+  try {
+      const userId = req.user.id;  // Assuming userId is available in the request object
+      const { deliveryId } = req.body;  // Extract deliveryId from request body
+      console.log("USERId: ", userId);
+      console.log("deliveryId: ", deliveryId);
+
+      const User = req.dbConnection.model("User", UserSchema);
+      // Find the user by their ID
+      const user = await User.findOne({ 
+        _id: userId, 
+        tenantId: req.user.tenantId 
+    });
+      
+      // Check if the user exists
+      if (!user) {
+          return res.status(404).json({
+              success: false,
+              message: 'User not found',
+          });
+      }
+
+      // Remove the deliveryId from the showTiffinModal array
+      user.showTiffinModal = user.showTiffinModal.filter(id => id !== deliveryId);
+      
+      // Save the updated user document
+      await user.save();
+
+      // Send a successful response
+      return res.status(200).json({
+          success: true,
+          message: 'Tiffin modal closed successfully!',
+      });
+
+  } catch (error) {
+      console.error('Error occurred while updating closeTiffinModal:', error);
+      return res.status(500).json({
+          success: false,
+          message: 'Error occurred while updating the closeTiffinModal',
+      });
+  }
+};
+
+
+//Testing done working
+const getDeliveryDetails = async (req, res) => {
+  const { deliveryId } = req.body; // Get delivery ID from request parameters
+  console.log("req.body: ",req.body);
+
+  try {
+    const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
+    const User = req.dbConnection.model("User", UserSchema);
+    // Fetch the delivery details along with delivery person details
+    // const delivery = await Delivery.findById(deliveryId)
+    //   .populate('deliveryPerson', 'name contact') // Populate deliveryPerson field to fetch their name
+    //   .exec();
+    const delivery = await Delivery.findOne(
+      { _id: deliveryId, tenantId: req.user.tenantId }, // Add tenantId for better indexing
+    )
+      .populate('deliveryPerson', 'name contact') // Populate only required fields
+      .lean() // Convert Mongoose document to plain JS object for better performance
+      .exec();
+
+    if (!delivery) {
+      return res.status(404).json({ message: 'Delivery not found' });
+    }
+
+    // Prepare the response data
+    const response = {
+      deliveryPersonName: delivery.deliveryPerson ? delivery.deliveryPerson.name : 'Not Assigned',
+      deliveryPersonContact: delivery.deliveryPerson ? delivery.deliveryPerson.contact : 'Not Available',
+      timeOfDelivery: delivery.date || 'NAN',
+    };
+
+    res.status(200).json(response);
+  } catch (error) {
+    console.error('Error fetching delivery details:', error);
+    res.status(500).json({ message: 'Server Error' });
+  }
+};
+
+
+//Testing done working
+const optOutMeal = async (req, res) => {
+  try {
+      const customerId = req.user.id;
+      const {tenantId} = req.user;
+      const { date } = req.body;  // Get customer ID, date, and reason from request
+      const MealOptOut = req.dbConnection.model("MealOptOut", MealOptOutSchema);
+      // Check if the customer has already opted out for this day
+      const existingOptOut = await MealOptOut.findOne({ customer: customerId, date: date,tenantId });
+
+      if (existingOptOut) {
+          return res.status(400).json({ message: 'Already opted out for this meal' });
+      }
+
+      const optOutRecord = new MealOptOut({ customer: customerId, date,tenantId });
+      await optOutRecord.save();
+
+      return res.status(200).json({ message: 'Successfully opted out of meal for today' });
+  } catch (error) {
+      console.error(error);
+      return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+
+const getNotCollectedDeliveriesByUserId = async (req, res) => {
+  try {
+      // Extract tenantId and deliveryPersonId
+      const tenantId = req.user.tenantId; // Tenant ID from the authenticated user
+      const deliveryPersonId = req.user.id; // Delivery person ID from authentication
+
+      // Validate tenantId and deliveryPersonId
+      if (!tenantId || !deliveryPersonId) {
+          return res.status(400).json({ success: false, message: 'Tenant ID and Delivery Person ID are required.' });
+      }
+
+      // Convert tenantId to Mongoose ObjectId
+      const tenantObjectId = new mongoose.Types.ObjectId(tenantId);
+
+      // Get required models dynamically from req.models
+      const { Delivery, User } = req.models; // Use tenant-specific Delivery and User models
+
+      // Find deliveries with the given deliveryPersonId under the correct tenant
+      const deliveries = await Delivery.find({
+          deliveryPerson: deliveryPersonId,
+          collectionStatus: 'Not Collected',
+          status: { $ne: 'Pending' },
+          tenantId: tenantObjectId // Use tenantId for isolation
+      }).populate({
+          path: 'customer',
+          model: User,  // Ensure the correct User model is used for population
+          select: 'name address' // Only fetch required fields
+      });
+
+      // Check if any deliveries were found
+      if (deliveries.length === 0) {
+          return res.status(200).json({ success: true, message: 'No pending deliveries found for this user.' });
+      }
+
+      // Respond with the found deliveries
+      res.status(200).json({ success: true, deliveries });
+  } catch (error) {
+      console.error('Error fetching deliveries:', error);
+      res.status(500).json({ success: false, message: 'An error occurred while fetching deliveries.', error });
+  }
+};
+
+
+
+const updateDeliveryCollectionStatus = async (req, res) => {
+  try {
+      // Extract tenantId and convert it to ObjectId
+      const tenantId = req.user.tenantId;
+      const tenantObjectId = new mongoose.Types.ObjectId(tenantId);
+
+      // Extract deliveryId and status from request body
+      const { deliveryId, status } = req.body;
+      console.log("Received update request:");
+      console.log("Tenant ID:", tenantId);
+      console.log("Delivery ID:", deliveryId);
+      console.log("Status:", status);
+
+      // Validate input fields
+      if (!deliveryId || !status) {
+          return res.status(400).json({
+              success: false,
+              message: 'Delivery ID and status are required!',
+          });
+      }
+
+      // Get models dynamically
+      const { Delivery, User } = req.models; // Ensure models exist
+      console.log("Available models:", req.models);
+
+      if (!Delivery) {
+          return res.status(500).json({
+              success: false,
+              message: 'Delivery model not found. Check tenant setup.',
+          });
+      }
+
+      // Find the delivery for the given tenant
+      const delivery = await Delivery.findOne({
+          _id: deliveryId,
+          tenantId: tenantObjectId, // 🔥 Ensure tenant isolation
+      });
+
+      // If delivery not found
+      if (!delivery) {
+          return res.status(404).json({
+              success: false,
+              message: "Delivery not found!",
+          });
+      }
+
+      // Update collection status
+      delivery.collectionStatus = status;
+      await delivery.save();
+
+      // Respond with success message
+      res.status(200).json({
+          success: true,
+          message: "Status updated successfully!",
+      });
+
+  } catch (error) {
+      console.error('Error while updating the delivery status:', error);
+      res.status(500).json({
+          success: false,
+          message: 'An error occurred while updating the delivery status',
+          error,
+      });
+  }
+};
+
+
+
+const getAllMealPlans = async (req, res) => {
+  try {
+    console.log("Get all meal Plan ")
+    const {tenantId} = req.body;
+    const { MealPlan } = req.models; // Ensure models exist
+    console.log("Get all meal Plan ",tenantId)
+
+
+    const mealPlans = await MealPlan.find({ tenantId });
+
+    console.log("Get all meal Plan ",mealPlans)
+
+    if (!mealPlans || mealPlans.length === 0) {
+      return res.status(404).json({ success: false, message: 'No meal plans found' });
+    }
+
+    res.status(200).json({ success: true, data: mealPlans });
+  } catch (error) {
+    console.error('Error fetching meal plans:', error);
+    res.status(500).json({ success: false, message: 'Server error while fetching meal plans' });
+  }
+};
+
+const getAllMealPlans2 = async (req, res) => {
+  try {
+    console.log("Get all meal Plan 2 hitted")
+    const {tenantId} = req.user;
+    const { MealPlan } = req.models; // Ensure models exist
+    console.log("Get all meal Plan ",tenantId)
+
+
+    const mealPlans = await MealPlan.find({ tenantId });
+
+    console.log("Get all meal Plan ",mealPlans)
+
+    if (!mealPlans || mealPlans.length === 0) {
+      return res.status(404).json({ success: false, message: 'No meal plans found' });
+    }
+
+    res.status(200).json({ success: true, data: mealPlans });
+  } catch (error) {
+    console.error('Error fetching meal plans:', error);
+    res.status(500).json({ success: false, message: 'Server error while fetching meal plans' });
+  }
+};
+
+
+
+
+module.exports = { getAllMealPlans2,getAllMealPlans,purchaseMealPlan,updateDeliveryStatus,closeTiffinModal,getDeliverUserData,notifyCustomerTiffin,getDeliveryDetails,optOutMeal,getNotCollectedDeliveriesByUserId,updateDeliveryCollectionStatus };

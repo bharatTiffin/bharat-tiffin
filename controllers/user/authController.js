@@ -102,11 +102,36 @@ exports.login = async (req, res) => {
 
         // 🔹 Step 2: Generate JWT Token
         const guestToken = jwt.sign(
-            { email, id: guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
+            { email, id: guestUser.userId, guestUserId:guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
             process.env.JWT_SECRET,
-            { expiresIn: "12h" }
+            // { expiresIn: "12h" }
         );
 
+        // Step 3: Compare FCM Token
+        if (guestUser.fcmToken !== fcmToken) {
+            console.log("⚠️ FCM Token mismatch, checking for update...");
+        
+            // Ensure state and tenantId exist before updating
+            if (guestUser.state && guestUser.tenantId) {
+                console.log(`🔄 Updating FCM Token in state DB: ${guestUser.state}`);
+            
+                // Connect to state-specific database
+                const dbConnection = await connectToStateDB(guestUser.state);
+                const User = dbConnection.model("User", require("../../models/stateSpecific/User"));
+            
+                // Update user's FCM token in state database
+                await User.findOneAndUpdate(
+                    { _id: guestUser.userId, tenantId: guestUser.tenantId },
+                    { $set: { fcmToken: fcmToken } }
+                );
+            
+                // Update FCM token in GuestUser model as well
+                guestUser.fcmToken = fcmToken;
+                await guestUser.save();
+            
+                console.log("✅ FCM Token updated successfully.");
+            }
+        }
         return res.status(200).json({
             success: true,
             token: guestToken,

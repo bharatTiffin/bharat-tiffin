@@ -55,7 +55,7 @@ exports.auth = async (req, res, next) => {
 //isStudent
 exports.isCustomer = async (req, res, next) => {
  try{
-        if(req.user.role !== "customer") {
+        if(req.user.role !== "customer" && req.user.role !== "guest") {
             return res.status(401).json({
                 success:false,
                 message:'This is a protected route for Customer only',
