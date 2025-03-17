@@ -349,11 +349,12 @@ const notifyCustomerTiffin = async (req, res) => {
 
       // Check if the customer has sufficient credits
       if (credit.availableCredits <= 0) {
-          return res.status(400).json({
-              success: false,
-              message: 'Insufficient credits to deduct',
-          });
-      }
+        return res.status(400).json({
+            success: false,
+            message: 'User has Insufficient credits to deduct! Contact Owner',
+            message2: 'User has used all his credits'
+        });
+    }
 
       console.log("4");
       // Deduct one credit
@@ -598,8 +599,9 @@ const getNotCollectedDeliveriesByUserId = async (req, res) => {
       }).populate({
           path: 'customer',
           model: User,  // Ensure the correct User model is used for population
-          select: 'name address' // Only fetch required fields
+          select: 'name address latitude longitude' // Only fetch required fields
       });
+      console.log("deliveries: ",deliveries);
 
       // Check if any deliveries were found
       if (deliveries.length === 0) {
