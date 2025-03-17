@@ -41,6 +41,9 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const Admin = require("../../models/superAdmin/Tenants"); 
 require("dotenv").config();
+const sendEmail = require("../../utils/sendEmail");
+const Tenants = require("../../models/superAdmin/Tenants"); // Import the GuestUser Mongoose model
+
 
 // Admin Login
 exports.loginAdmin = async (req, res) => {
@@ -76,5 +79,94 @@ exports.loginAdmin = async (req, res) => {
     } catch (error) {
         console.error("❌ Internal Server Error:", error);
         return res.status(500).json({ message: "Internal Server Error", error: error.message });
+    }
+};
+
+
+exports.forgetPassword = async (req, res) => {
+    try {
+        const user = await Tenants.findOne({ ownerEmail:req.body.email });
+        // const user = await User.findOne({ email: req.body.email });
+
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
+        }
+        console.log("user:",user);
+
+        // Generate reset token manually
+        const resetToken = crypto.randomBytes(20).toString("hex");
+        const hashedToken = crypto.createHash("sha256").update(resetToken).digest("hex");
+        
+        console.log("resetToken:",resetToken);
+        console.log("hashedToken:",hashedToken);
+        // Set the token and expiration in the database
+        user.resetPasswordToken = hashedToken;
+        user.resetPasswordExpire = Date.now() + 10 * 60 * 1000; // Token expires in 10 min
+        await user.save();
+        console.log("Saved successfully!");
+
+        // Create password reset URL
+        // https://bharat-tiffin-admin.vercel.app/ResetPassword
+        const resetURL = `https://bharat-tiffin-admin.vercel.app/AdminResetPassword/${resetToken}`;
+        // const resetURL = `http://localhost:5173/forgotPassword/${resetToken}`;
+        console.log("resetURL:",resetURL);
+
+        // Send email
+        // await sendEmail(user.email, "Password Reset Request", `Click here to reset your password: ${resetURL}`);
+
+        await sendEmail({
+            to: user.email,
+            subject: "Password Reset Request",
+            html: `Click here to reset your password: ${resetURL}`,
+            resetURL:resetURL
+        });
+        
+
+        res.json({ success:true,message: "Password reset email sent" });
+    } catch (error) {
+        res.status(500).json({ message: "Error sending reset email", error: error.message });
+    }
+};
+
+
+
+exports.resetPassword = async (req, res) => {
+    try {
+    
+        console.log("Reset Password: ");
+        console.log("token:", req.params.token);
+        console.log("newPassword:", req.body.newPassword);
+
+        const { token } = req.params;
+        const { newPassword } = req.body;
+
+        // Hash the incoming token to match the stored hashed token
+        const hashedToken = crypto.createHash("sha256").update(token).digest("hex");
+
+        console.log("hashedToken:", hashedToken);
+        // const user = await GuestUser.findOne({ email:req.body.email });
+
+
+        // Find user with the matching hashed token and valid expiry time
+        const user = await Tenants.findOne({
+            resetPasswordToken: hashedToken,
+            resetPasswordExpire: { $gt: Date.now() }
+        });
+        console.log("user:", user);
+
+        if (!user) {
+            return res.status(400).json({ success: false, message: "Invalid or expired token" });
+        }
+
+        // Update password
+        user.ownerPassword = await bcrypt.hash(newPassword, 10);
+        user.resetPasswordToken = undefined;
+        user.resetPasswordExpire = undefined;
+        await user.save();
+
+        res.status(200).json({ success: true, message: "Password reset successful" });
+    } catch (error) {
+        console.error("Error resetting password:", error);
+        res.status(500).json({ success: false, message: "Internal server error" });
     }
 };

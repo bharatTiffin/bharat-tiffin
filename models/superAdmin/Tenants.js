@@ -129,6 +129,8 @@ const TenantSchema = new mongoose.Schema(
     upiId: {
       type: String, // If the tenant prefers UPI instead of a bank account
     },
+    resetPasswordToken: String,
+    resetPasswordExpire: Date,
   },
   { timestamps: true }
 );

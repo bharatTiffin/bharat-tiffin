@@ -1,9 +1,12 @@
 // Authentication API (Admin)
 const express = require('express');
-const { loginAdmin } = require('../../controllers/admin/authController');
+const { loginAdmin,forgetPassword,resetPassword } = require('../../controllers/admin/authController');
 
 const router = express.Router();
 
 router.post('/login', loginAdmin);
+
+router.post("/forgotpassword", forgetPassword)
+router.post("/auth/resetPassword/:token", resetPassword)
 
 module.exports = router;
