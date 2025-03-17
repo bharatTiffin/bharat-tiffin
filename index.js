@@ -58,6 +58,7 @@ const mealExpenseRoutes = require("./routes/admin/expenseRoutes")
 const attandanceRoutes = require("./routes/admin/attandanceRoutes")
 const todayMealRoutes = require("./routes/admin/todayMealRoutes")
 const dashboardRoutes = require("./routes/admin/dashboardRoutes")
+const paymentRoutes = require("./routes/admin/paymentRoutes")
 
 
 //Admin Routes
@@ -69,6 +70,7 @@ app.use('/api/admin', mealExpenseRoutes);  // Admin mealExpenseTracker
 app.use('/api/admin', attandanceRoutes);  // Admin Employee Attandance
 app.use('/api/admin', todayMealRoutes);  // Admin Todays Meal
 app.use('/api/admin', dashboardRoutes);  // Admin Dashboard Data
+app.use('/api/admin', paymentRoutes);  // Admin Dashboard Data
 
 // -----------------------------------------------------------------------
 
@@ -100,7 +102,7 @@ const delvieryuserauthRoutes = require('./routes/delivery/authRoutes');
 
 
 //User Routes
-app.use('/api/delivery', delvieryuserauthRoutes);  // User Authentication (Register & Login)
+app.use('/api/delivery', delvieryuserauthRoutes);  // User Authentication (Register)
 // app.use('/api/delivery', userMealPurchaseRoutes);  // MealPlanPurchase
 
 // -----------------------------------------------------------------------

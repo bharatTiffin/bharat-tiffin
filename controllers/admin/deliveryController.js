@@ -40,7 +40,9 @@ const getTiffinSystemCustomers = async (req, res) => {
         const MealPlan = req.dbConnection.model("MealPlan", MealPlanSchema);
 
         // Step 1: Get all users with role "customer"
-        const customers = await User.find({ role: "guest" }).select("_id");
+        // const customers = await User.find({ role: "guest" }).select("_id");
+        const customers = await User.find({ role: { $in: ["guest", "customer"] } }).select("_id");
+
 
         if (customers.length === 0) {
             return res.status(404).json({

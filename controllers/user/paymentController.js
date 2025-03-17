@@ -336,6 +336,7 @@ exports.verifyPayment = async (req, res) => {
 
 exports.getUserPayments = async (req, res) => {
   try {
+    console.log("I am hitting , getUserPayment")
     const userId = req.user.id;
     const tenantId = req.user.tenantId; // Tenant ID from request
 
