@@ -43,6 +43,7 @@ const Admin = require("../../models/superAdmin/Tenants");
 require("dotenv").config();
 const sendEmail = require("../../utils/sendEmail");
 const Tenants = require("../../models/superAdmin/Tenants"); // Import the GuestUser Mongoose model
+const crypto = require("crypto");
 
 
 // Admin Login
@@ -115,7 +116,7 @@ exports.forgetPassword = async (req, res) => {
         // await sendEmail(user.email, "Password Reset Request", `Click here to reset your password: ${resetURL}`);
 
         await sendEmail({
-            to: user.email,
+            to: user.ownerEmail,
             subject: "Password Reset Request",
             html: `Click here to reset your password: ${resetURL}`,
             resetURL:resetURL
