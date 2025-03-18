@@ -63,9 +63,9 @@ const getDashboardData = async (req, res) => {
         const PlanPurchasedUser = planUsers.map(credit => ({
             name: credit.user.name,
             contact: credit.user.contact,
-            Plan: credit.mealPlan.name,
-            Date: credit.createdAt.toISOString().split("T")[0],
-            Expiry: credit.mealPlanExpiryDate.toISOString().split("T")[0],
+            Plan: credit.mealPlan?.name  || "--",
+            Date: credit?.createdAt.toISOString().split("T")[0],
+            Expiry: credit?.mealPlanExpiryDate.toISOString().split("T")[0],
             fcmtoken: credit.user.fcmToken,
         }));
 
