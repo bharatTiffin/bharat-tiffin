@@ -122,6 +122,7 @@ const mealPlan = async (req, res) => {
       await newMealPlan.save();
 
       return res.status(201).json({
+          success:true,
           message: "Meal Plan created successfully",
           mealPlan: newMealPlan,
       });
