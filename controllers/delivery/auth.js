@@ -104,6 +104,7 @@ const { superAdminDB } = require("../../config/db");  // Get Super Admin DB
 const mongoose = require("mongoose");
 const GuestUser = require("../../models/superAdmin/GuestUsers"); // Import the GuestUser Mongoose model
 const UserSchema = require("../../models/stateSpecific/User"); // User schema (not model)
+const Tenants = require("../../models/superAdmin/Tenants");
 
 // exports.signup = async (req, res) => {
 //     console.log("User SignUp: ", req.body);
@@ -225,7 +226,8 @@ exports.signup = async (req, res) => {
             mealPreferences,
             fcmToken,
             state,
-            tenantId
+            tenantId,
+            secretKey 
         } = req.body;
 
         if (!email || !password || !confirmPassword || !role) {
@@ -253,6 +255,28 @@ exports.signup = async (req, res) => {
 
         // Convert tenantId to ObjectId if it exists
         const tenantObjectId = tenantId ? new mongoose.Types.ObjectId(tenantId) : null;
+
+        // const TenantModel = Tenants.model("Tenant", Tenant);
+        // const tenant = await Tenants.findById(tenantObjectId);
+        const tenant = await Tenants.findOne({ tenantId: tenantObjectId });
+        console.log("This is the tenant: ",tenant);
+        if (!tenant) {
+            return res.status(404).json({
+                success: false,
+                message: "Tenant not found.",
+            });
+        }
+
+        // ✅ Validate the secret key
+        // const isSecretKeyValid = await bcrypt.compare(secretKey, tenant.secretDeliveryKey);
+        if (secretKey != tenant.secretDeliveryKey) {
+            console.log("Invalidkey!");
+            return res.status(400).json({
+                success: false,
+                message: "Invalid secret key. Access denied.",
+            });
+        }
+        console.log("Secret key is valid!");
 
         // Hash the password
         const hashedPassword = await bcrypt.hash(password, 10);

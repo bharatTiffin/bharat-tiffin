@@ -246,11 +246,14 @@ const createTenant = async (req, res) => {
       ownerPassword,
       bankDetails,
       upiId,
+      secretDeliveryKey,
+      address,
+      deliveryAreas 
     } = req.body;
 
     console.log("Request received: ", req.body);
 
-    if (!stateName || !tenantName || !owner || !contact || !ownerEmail || !ownerPassword) {
+    if (!stateName || !tenantName || !owner || !contact || !ownerEmail || !ownerPassword || !secretDeliveryKey) {
       return res.status(400).json({
         success: false,
         message: "Missing required fields",
@@ -269,6 +272,7 @@ const createTenant = async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(ownerPassword, 10);
+    // const secretDeliveryKeyHashed = await bcrypt.hash(secretDeliveryKey, 10);
 
     // Razorpay Test Mode Handling
     // const isTestMode = process.env.RAZORPAY_KEY_ID.startsWith("rzp_test");
@@ -298,6 +302,10 @@ const createTenant = async (req, res) => {
       razorpayAccountId: razorpayAccount,
       bankDetails: bankDetails || null,
       upiId: upiId || null,
+      // secretDeliveryKey:secretDeliveryKeyHashed,
+      secretDeliveryKey,
+      address,
+      deliveryAreas
     });
 
     await newTenant.save();

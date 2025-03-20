@@ -126,6 +126,19 @@ const TenantSchema = new mongoose.Schema(
       ifscCode: String,
       accountHolderName: String,
     },
+    secretDeliveryKey: {
+      type: String,
+      required: true, // Ensures every tenant has a secret key
+    },
+    address: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    deliveryAreas: {
+      type: String,
+      required: true,
+    },
     upiId: {
       type: String, // If the tenant prefers UPI instead of a bank account
     },
