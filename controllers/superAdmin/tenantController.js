@@ -490,12 +490,12 @@ const deleteTenant = async (req, res) => {
 //       success: true,
 //       message: "Tenant deleted successfully",
 //     });
-//   } catch (error) {
-//     console.error("❌ Error deleting tenant:", error);
-//     res.status(500).json({
-//       success: false,
-//       message: "Error deleting tenant",
-//     });
+  // } catch (error) {
+  //   console.error("❌ Error deleting tenant:", error);
+  //   res.status(500).json({
+  //     success: false,
+  //     message: "Error deleting tenant",
+  //   });
 //   }
 // };
 

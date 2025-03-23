@@ -67,10 +67,8 @@ exports.verifyPayment = async (req, res) => {
   try {
     console.log("Verify Payment API hit!");
 
-    // const userId = req.user.id;
     const {Payment}=req.models;
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature, planDetails } = req.body;
-    // const stateName = req.headers.statename; // Extract state name from header
 
     // if (!tenantId) {
     //   return res.status(400).json({ success: false, message: "Tenant ID is required" });
