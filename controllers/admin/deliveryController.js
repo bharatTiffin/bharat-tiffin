@@ -4,6 +4,7 @@ const UserSchema = require("../../models/stateSpecific/User");
 const CreditSchema = require("../../models/stateSpecific/Credit");
 const MealPlanSchema = require("../../models/stateSpecific/MealPlan");
 const DeliverySchema = require("../../models/stateSpecific/Delivery");
+const Tenant = require("../../models/superAdmin/Tenants");
 
 // const admin = require("firebase-admin");
 const admin = require('../../index');
@@ -208,6 +209,123 @@ const getTiffinSystemCustomers = async (req, res) => {
 // };
 
 
+// const assignDelivery = async (req, res) => {
+//     console.log("Assign delivery hit");
+
+//     try {
+//         const User = req.dbConnection.model("User", UserSchema);
+//         const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
+//         const Credit = req.dbConnection.model("Credit", CreditSchema);
+
+//         const customerAssignments = req.body; // Array of {customerId, deliveryPersonId, status, date}
+//         const { tenantId } = req.user;
+
+//         if (!customerAssignments || customerAssignments.length === 0) {
+//             return res.status(400).json({ message: 'No customer assignments provided' });
+//         }
+
+//         // Group deliveries by customerId to count how many each customer has
+//         const customerDeliveryCounts = {};
+//         for (const { customerId } of customerAssignments) {
+//             customerDeliveryCounts[customerId] = (customerDeliveryCounts[customerId] || 0) + 1;
+//         }
+
+//         // Fetch all relevant customers and their credit details in one query
+//         const customerIds = Object.keys(customerDeliveryCounts);
+//         const customers = await User.find({ _id: { $in: customerIds } });
+//         const credits = await Credit.find({ user: { $in: customerIds } });
+
+//         // Map customer and credit data for quick lookup
+//         const customerMap = Object.fromEntries(customers.map(c => [c._id.toString(), c]));
+//         const creditMap = Object.fromEntries(credits.map(c => [c.user.toString(), c.availableCredits || 0]));
+
+//         const insufficientCredits = [];
+
+//         for (const customerId of customerIds) {
+//             const requiredCredits = customerDeliveryCounts[customerId];
+//             const availableCredits = creditMap[customerId] || 0;
+
+//             if (availableCredits < requiredCredits) {
+//                 insufficientCredits.push(`${customerMap[customerId]?.name || 'Unknown'} (${customerId}) has only ${availableCredits} credits left.`);
+//             }
+//         }
+
+//         if (insufficientCredits.length > 0) {
+//             return res.status(400).json({
+//                 message: "Cannot assign delivery. The following customers have insufficient credits:",
+//                 details: insufficientCredits,
+//             });
+//         }
+
+//         // Assign deliveries
+//         const savedDeliveries = [];
+//         const deliveryNotifications = {};
+
+//         for (const { customerId, deliveryPersonId, status = 'Pending', date } of customerAssignments) {
+//             if (!customerMap[customerId]) {
+//                 return res.status(404).json({ message: `Customer with ID ${customerId} not found` });
+//             }
+
+//             const deliveryPerson = await User.findById(deliveryPersonId);
+//             if (!deliveryPerson) {
+//                 return res.status(404).json({ message: `Delivery person with ID ${deliveryPersonId} not found` });
+//             }
+
+//             const newDelivery = new Delivery({
+//                 customer: customerId,
+//                 deliveryPerson: deliveryPersonId,
+//                 status,
+//                 date,
+//                 tenantId,
+//             });
+
+//             savedDeliveries.push(await newDelivery.save());
+
+//             if (deliveryPerson.fcmToken) {
+//                 if (!deliveryNotifications[deliveryPersonId]) {
+//                     deliveryNotifications[deliveryPersonId] = {
+//                         fcmToken: deliveryPerson.fcmToken,
+//                         assignments: [],
+//                     };
+//                 }
+//                 deliveryNotifications[deliveryPersonId].assignments.push({
+//                     customerName: customerMap[customerId]?.name || 'Unknown',
+//                     date,
+//                 });
+//             }
+//         }
+
+//         // Send notifications
+//         const notificationPromises = Object.values(deliveryNotifications).map(async ({ fcmToken, assignments }) => {
+//             const message = {
+//                 notification: {
+//                     title: 'New Delivery Assignments',
+//                     body: `You have ${assignments.length} new delivery assignments.`,
+//                 },
+//                 token: fcmToken,
+//             };
+
+//             try {
+//                 await admin.messaging().send(message);
+//             } catch (error) {
+//                 console.error('Error sending notification:', error);
+//             }
+//         });
+
+//         await Promise.all(notificationPromises);
+
+//         res.status(201).json({
+//             message: 'Deliveries assigned successfully and notifications sent.',
+//             deliveries: savedDeliveries,
+//         });
+
+//     } catch (err) {
+//         console.error('Error in assignDelivery:', err);
+//         res.status(500).json({ message: 'Server error' });
+//     }
+// };
+
+
 const assignDelivery = async (req, res) => {
     console.log("Assign delivery hit");
 
@@ -216,11 +334,69 @@ const assignDelivery = async (req, res) => {
         const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
         const Credit = req.dbConnection.model("Credit", CreditSchema);
 
-        const customerAssignments = req.body; // Array of {customerId, deliveryPersonId, status, date}
         const { tenantId } = req.user;
-
+        const customerAssignments = req.body; // Array of {customerId, deliveryPersonId, status, date}
+        console.log("TenantId: ",tenantId);
+        if (!tenantId) {
+            return res.status(400).json({ message: "Tenant ID is missing in request" });
+        }
         if (!customerAssignments || customerAssignments.length === 0) {
             return res.status(400).json({ message: 'No customer assignments provided' });
+        }
+
+        const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
+        // const tenant = await Tenant.findById(objectIdTenantId);
+        const tenant = await Tenant.findOne({ tenantId: new mongoose.Types.ObjectId(tenantId) });
+
+        // 🟢 Check if plan is expired
+        const today = new Date();
+        console.log("today: ",today);
+        console.log("tenant.planExpiry: ",tenant.planExpiry);
+        if (tenant.planExpiry && new Date(tenant.planExpiry) < today) {
+            console.log("Renew karva lo!");
+            return res.status(402).json({
+                error: true,
+                message: "Subscription expired. Please renew your plan to assign deliveries.",
+            });
+        }
+
+
+
+        // Ensure tenantId is converted correctly
+        // const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
+        
+        // Fetch tenant
+        // const tenant = await Tenant.findById(objectIdTenantId);
+        // const tenant = await Tenant.find({});
+        // const tenant = await Tenant.findOne({ _id: objectIdTenantId }); // findOne instead of find
+        console.log("Tenant found: ", tenant);
+        if (!tenant) {
+            return res.status(404).json({ message: "Tenant not found" });
+        }
+
+        const { planType } = tenant;
+        console.log("Plan type: ",tenant);
+        let maxDeliveries = 0;
+
+        if (planType === "starter") maxDeliveries = 50;
+        else if (planType === "professional") maxDeliveries = 200;
+        else if (planType === "enterprise") maxDeliveries = Infinity; // No restriction
+
+        const startOfDay = new Date();
+        startOfDay.setHours(0, 0, 0, 0);  // Start of today (00:00 AM)
+        const endOfDay = new Date();
+        endOfDay.setHours(23, 59, 59, 999);  // End of today (11:59 PM)
+            
+        const deliveryCount = await Delivery.countDocuments({ 
+            tenantId, 
+            createdAt: { $gte: startOfDay, $lte: endOfDay } 
+        });
+
+        console.log("deliveryCount + customerAssignments.length: ",deliveryCount + customerAssignments.length);
+        // 🟢 Check if the new deliveries exceed the allowed limit
+        if (deliveryCount + customerAssignments.length > maxDeliveries) {
+            console.log("Max deliveries reached!");
+            return res.status(400).json({error: true,message: `You can only assign ${maxDeliveries} deliveries per day for Plan ${planType}.` });
         }
 
         // Group deliveries by customerId to count how many each customer has
@@ -323,7 +499,6 @@ const assignDelivery = async (req, res) => {
         res.status(500).json({ message: 'Server error' });
     }
 };
-
 
 
 

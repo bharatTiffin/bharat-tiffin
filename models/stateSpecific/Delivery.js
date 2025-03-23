@@ -49,7 +49,7 @@ const DeliverySchema = new mongoose.Schema({
     responseTime: {
         type: Date,  // To track when the response was received
     },
-});
+}, { timestamps: true });
 DeliverySchema.index({ tenantId: 1, date: -1 });
 
 // module.exports = mongoose.model('Delivery', DeliverySchema);

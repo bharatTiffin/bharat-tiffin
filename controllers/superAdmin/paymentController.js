@@ -308,7 +308,8 @@ const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
 
     const stateDB = superAdminDB;
     const TenantModel = stateDB.model("Tenant", Tenant.schema);
-    let existingTenant = await TenantModel.findOne({ $or: [{ ownerEmail }, { contact }] });
+    // let existingTenant = await TenantModel.findOne({ $or: [{ ownerEmail }, { contact }] });
+    let existingTenant = await TenantModel.findOne({ ownerEmail });
     const hashedPassword = await bcrypt.hash(ownerPassword, 10);
 
     let tenant;
