@@ -168,7 +168,7 @@ app.get("/", (req, res) => {
 // Connect to the database
 const connect = async () => {
   try {
-    console.log("MONGODB_URL", process.env.BASE_MONGO_URI);
+    // console.log("MONGODB_URL", process.env.BASE_MONGO_URI);
     await mongoose.connect(`${process.env.BASE_MONGO_URI}superadmin-db`);
     console.log('MongoDB Connected');
   } catch (error) {

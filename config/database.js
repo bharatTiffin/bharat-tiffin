@@ -17,10 +17,7 @@ const connectToStateDB = async (stateName) => {
 
         // Lazy load the connection asynchronously
         console.log(`🚀 Connecting to new state DB: ${dbName}`);
-        const connection = mongoose.createConnection(dbURI, {
-            useNewUrlParser: true,
-            useUnifiedTopology: true,
-        });
+        const connection = mongoose.createConnection(dbURI);
 
         // Store connection immediately in cache (ensures only one connection attempt)
         connections[dbName] = connection;
