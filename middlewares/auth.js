@@ -5,10 +5,10 @@ require("dotenv").config();
 //auth
 exports.auth = async (req, res, next) => {
     try{
-        console.log("Hii")
+        console.log("HI")
         //extract token
         const token =  req.header("Authorization").replace("Bearer ", "");
-        console.log("Token: ",token);
+        // console.log("Token: ",token);
         // console.log("Token: ",token);
         // req.cookies.token 
                         // || req.body.token 
@@ -28,12 +28,11 @@ exports.auth = async (req, res, next) => {
             const decode =  jwt.verify(token, process.env.JWT_SECRET);
             console.log("verfied successfully!")
             
-            console.log(decode);
+            // console.log(decode);
             req.user = decode;
             // req.tenantId = user.tenantId;
             req.tenantId = decode.tenantId;
             
-            console.log("Verified Successfully!");
         }
         catch(err) {
             //verification - issue

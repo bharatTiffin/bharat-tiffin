@@ -7,7 +7,7 @@ const getUserData = async (req, res) => {
         const tenantId = req.user.tenantId;
 
         console.log("Fetching user data...");
-        console.log("User ID:", userId, "| Tenant ID:", tenantId);
+        // console.log("User ID:", userId, "| Tenant ID:", tenantId);
 
         // Validate user ID and tenant ID
         if (!userId || !tenantId) {
@@ -24,7 +24,7 @@ const getUserData = async (req, res) => {
         }
 
         const tenantObjectId = new mongoose.Types.ObjectId(tenantId);
-        console.log("Converted Tenant Object ID:", tenantObjectId);
+        // console.log("Converted Tenant Object ID:", tenantObjectId);
 
         // Get models dynamically
         const Credit = req.models.Credit;

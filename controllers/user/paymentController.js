@@ -4,6 +4,8 @@ const Razorpay = require("razorpay");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
 require("dotenv").config();
+const redisClient = require("../../config/redisClient")
+
 
 // Initialize Razorpay instance
 // const razorpay = new Razorpay({
@@ -11,8 +13,8 @@ require("dotenv").config();
 //   key_secret: process.env.RAZORPAY_KEY_SECRET,
 // });
 const razorpay = new Razorpay({
-  key_id: "rzp_test_Fazj1lnM4XWuVB",
-  key_secret: "jVAFLzbeT5Bmih4D4m6dcYO6",
+  key_id: process.env.RAZORPAY_KEY_ID,
+  key_secret: process.env.RAZORPAY_KEY_SECRET,
 });
 
 
@@ -78,7 +80,7 @@ exports.verifyPayment = async (req, res) => {
 
     // Verify Razorpay Signature
     const generatedSignature = crypto
-      .createHmac("sha256", "jVAFLzbeT5Bmih4D4m6dcYO6") // Use Razorpay Secret Key from env
+      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET) // Use Razorpay Secret Key from env
       .update(`${razorpay_order_id}|${razorpay_payment_id}`)
       .digest("hex");
 
@@ -88,6 +90,21 @@ exports.verifyPayment = async (req, res) => {
 
     //Writing purchaseMealPlan here only
     const {mealPlanId,tenantId} = req.body;
+
+
+    const cacheKey = `dashboard:${tenantId}`;
+    await redisClient.del(cacheKey);
+    console.log("Deleting the cache of this new entering tenant: ",tenantId)
+
+
+    const cacheKey2 = `tiffinSystemCustomers:${tenantId}`; // Unique cache key for each tenant
+    await redisClient.del(cacheKey2);
+    console.log("Deleting the cache of this new entering tenant: ",tenantId)
+
+    const cacheKey3 = `userCreditDashboard:${tenantId}`; // Unique cache key for each tenant
+    await redisClient.del(cacheKey3);
+    console.log("Deleting the cache of this new entering tenant: ",tenantId)
+
     const guestUserId = req.user.guestUserId;
     const stateName = req.header("stateName");
 
@@ -103,6 +120,12 @@ exports.verifyPayment = async (req, res) => {
 
     // Step 2: Handle Past User (If tenantId is not null, means user has past)
     if (guestUser.tenantId) {
+      console.log("Deleting the cache of this past user past tenant: ",guestUser.tenantId)
+      const cacheKey = `dashboard:${guestUser.tenantId}`;
+      await redisClient.del(cacheKey);
+      console.log("Deleted successfully! the cache of this past user past tenant: ",guestUser.tenantId)
+
+
       console.log("Handling Past History of User!");
       // const oldTenant = await Tenant.findById(guestUser.tenantId);
       // const oldTenant = await Tenant.findById(new mongoose.Types.ObjectId(tenantId));

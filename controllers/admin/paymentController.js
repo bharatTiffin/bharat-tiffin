@@ -1,4 +1,8 @@
 const mongoose = require("mongoose");
+const { connectToStateDB } = require("../../config/database");
+const Tenant = require("../../models/superAdmin/Tenants");
+const {superAdminDB} = require("../../config/db");
+const redisClient = require("../../config/redisClient")
 
 
 exports.getAllPayments = async (req, res) => {
@@ -23,39 +27,6 @@ exports.getAllPayments = async (req, res) => {
     res.status(500).json({ success: false, message: "Failed to fetch payment history" });
   }
 };
-
-
-// exports.getAllPaymentsMonthly = async (req, res) => {
-//   try {
-//     console.log("I am hitting getAllPayments with filters");
-
-//     const tenantId = req.user.tenantId; // Tenant ID from request
-//     const tenantObjectId = new mongoose.Types.ObjectId(tenantId);
-//     const { Payment } = req.models;
-
-//     // Get month and year from query params
-//     const { month, year } = req.query;
-
-//     // Convert month and year to numbers
-//     const monthNumber = parseInt(month); // Example: 3 (March)
-//     const yearNumber = parseInt(year);   // Example: 2025
-
-//     // Construct the date range for the given month and year
-//     const startDate = new Date(yearNumber, monthNumber - 1, 1); // First day of the month
-//     const endDate = new Date(yearNumber, monthNumber, 0, 23, 59, 59, 999); // Last day of the month
-
-//     // Query payments within the selected month and year
-//     const payments = await Payment.find({
-//       tenantId: tenantObjectId,
-//       createdAt: { $gte: startDate, $lte: endDate }
-//     }).sort({ createdAt: -1 });
-
-//     res.json({ success: true, payments });
-//   } catch (error) {
-//     console.error("Error fetching user payments:", error);
-//     res.status(500).json({ success: false, message: "Failed to fetch payment history" });
-//   }
-// };
 
 exports.getAllPaymentsMonthly = async (req, res) => {
   try {
@@ -164,5 +135,35 @@ exports.getMealDataByYearMonth = async (req, res) => {
   }
 };
 
+
+//Hii gpt give me my current plantype and expiry date so you have to the tenant model there you have to get the plan type and the expiry date and as we have to use the tenantid to user and we have to the stateDB to get connected to the superdb database like this but it was of planhehe we have to use the tenant model     const PlanModel = stateDB.model("Plan", Plan.schema);
+    //const selectedPlan = await PlanModel.findOne({ name: planType });
+
+exports.getTenantPlanDetails = async (req, res) => {
+  try {
+    console.log("Fetching tenant plan details...");
+
+    const tenantId = req.user.tenantId; // Get tenantId from authenticated user
+    const stateDB = superAdminDB;
+    const TenantModel = stateDB.model("Tenant", Tenant.schema);
+
+    // Fetch the tenant details using tenantId
+    const tenant = await TenantModel.findOne({ tenantId }).select("planType planExpiry status");
+
+    if (!tenant) {
+      return res.status(404).json({ success: false, message: "Tenant not found" });
+    }
+
+    res.json({
+      success: true,
+      planType: tenant.planType,
+      planExpiry: tenant.planExpiry,
+      status: tenant.status
+    });
+  } catch (error) {
+    console.error("Error fetching tenant plan details:", error);
+    res.status(500).json({ success: false, message: "Failed to fetch plan details" });
+  }
+};
 
 

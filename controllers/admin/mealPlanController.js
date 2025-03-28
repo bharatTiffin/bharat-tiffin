@@ -5,6 +5,7 @@ const bcrpyt = require("bcrypt");
 const mealPlanSchema = require("../../models/stateSpecific/MealPlan");
 const MealOptOutSchema = require("../../models/stateSpecific/MealOptOut");
 const UserSchema = require("../../models/stateSpecific/User");
+const redisClient = require("../../config/redisClient")
 
 
 // const mealPlan = async (req,res) => {
@@ -88,6 +89,17 @@ const mealPlan = async (req, res) => {
   const {tenantId} =req.user;
   const { name, type, description, credits, price, validity, planType } = req.body;
   console.log("req.body:", req.body);
+  
+
+  const cacheKey = `dashboard:${tenantId}`;
+  if(cacheKey){
+      await redisClient.del(cacheKey);
+      console.log(`Deleted cache for dashboard tenant: ${tenantId}`);
+  }
+
+  const cacheKey2 = `mealPlan:${tenantId}`;
+  await redisClient.del(cacheKey2);
+  console.log("Deleting the cache of this mealPlantenant: ",tenantId)
 
   try {
       if (!name || !description || !credits || !price || !validity || !planType) {
@@ -154,6 +166,11 @@ const getAllMealPlans = async (req, res) => {
 const deleteMealPlan = async (req, res) => {
   try {
     const { tenantId } = req.user; 
+    
+    const cacheKey2 = `mealPlan:${tenantId}`;
+    await redisClient.del(cacheKey2);
+    console.log("Deleting the cache of this mealPlantenant: ",tenantId)
+
     const { id } = req.params; // Extract the meal plan ID from request params
     console.log("id:",id);
     const MealPlan = req.dbConnection.model("MealPlan", require("../../models/stateSpecific/MealPlan").schema);
@@ -188,8 +205,18 @@ const deleteMealPlan = async (req, res) => {
 // Testing done working
 const getOptOutReports = async (req, res) => {
   try {
-    const MealOptOut = req.dbConnection.model("MealOptOut", MealOptOutSchema);
-    const User = req.dbConnection.model("User", UserSchema);
+      const cacheKey = `mealOptOuts:${req.user.tenantId}`;
+      // Check Redis cache first
+      const cachedData = await redisClient.get(cacheKey);
+      if (cachedData) {
+        console.log("Cache Hit: Returning Cached Data");
+        return res.status(200).json({ data: JSON.parse(cachedData), cached: true });
+      }
+      console.log("Cache Miss: Fetching from MongoDB");
+
+
+      const MealOptOut = req.dbConnection.model("MealOptOut", MealOptOutSchema);
+      const User = req.dbConnection.model("User", UserSchema);
       const optOuts = await MealOptOut.find({ tenantId: req.user.tenantId })
           .populate('customer', 'name email contact')  // Populate customer details
           .sort({ date: -1 });  // Sort by most recent opt-outs
@@ -197,6 +224,9 @@ const getOptOutReports = async (req, res) => {
       if (optOuts.length === 0) {
           return res.status(404).json({ message: 'No opt-outs found' });
       }
+
+      // Store data in Redis for future requests (cache for 10 minutes)
+      await redisClient.setEx(cacheKey, 600, JSON.stringify(optOuts));
 
       return res.status(200).json(optOuts);
   } catch (error) {
@@ -208,6 +238,7 @@ const getOptOutReports = async (req, res) => {
 //testing left
 const deleteOptOutById = async (req, res) => {
   try {
+    
       const { MealOptOut } = req.models; // Access the model dynamically
       const { id } = req.body;  // Get opt-out record ID from request body
       const tenantId = req.user.tenantId; // Get tenantId from req.user
@@ -215,6 +246,10 @@ const deleteOptOutById = async (req, res) => {
       if (!tenantId) {
           return res.status(400).json({ message: 'Tenant ID is required' });
       }
+
+      const cacheKey = `mealOptOuts:${tenantId}`;
+      await redisClient.del(cacheKey);
+      console.log(`Deleted cache for tenant: ${tenantId}`);
 
       // Ensure tenantId and id are valid ObjectIds
       const mongoose = require("mongoose");

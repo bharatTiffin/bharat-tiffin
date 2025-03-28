@@ -22,7 +22,7 @@ exports.verifySuperAdmin = async (req, res, next) => {
         try {
             const decoded = jwt.verify(token, process.env.JWT_SECRET);
             req.user = decoded;
-            console.log("req.user:",req.user);
+            // console.log("req.user:",req.user);
 
             // Check if user is admin
             if (req.user.role !== "superadmin") {

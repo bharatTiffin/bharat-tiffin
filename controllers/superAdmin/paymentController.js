@@ -6,7 +6,17 @@ const {superAdminDB} = require("../../config/db");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const Payment = require("../../models/superAdmin/Payment");
+const Plan = require("../../models/superAdmin/Plan");
+const Razorpay = require("razorpay");
+require("dotenv").config();
 
+// Initialize Razorpay instance
+const razorpay = new Razorpay({
+  key_id: process.env.RAZORPAY_KEY_ID,
+  key_secret: process.env.RAZORPAY_KEY_SECRET,
+});
+
+// Previous code 
 const createTenant = async (req, res) => {
     try {
       console.log("cREATE TENANT HITTING!")
@@ -78,7 +88,7 @@ const createTenant = async (req, res) => {
       }
   
       // 🔹 If tenant does not exist, create a new one
-      let razorpayAccount = "rzp_test_Fazj1lnM4XWuVB"; // Razorpay Test Mode
+      let razorpayAccount = process.env.RAZORPAY_KEY_ID; // Razorpay Test Mode
 
       console.log("Creating new Tenant!");
       const newTenant = new TenantModel({
@@ -116,54 +126,12 @@ const createTenant = async (req, res) => {
 };
 
 
-const updateTenantAfterPayment = async (tenantId, planType) => {
-  try {
-    const updatedTenant = await Tenant.findByIdAndUpdate(
-      tenantId,
-      {
-        planType,  // Update plan type (A, B, C)
-        status: "active",  // Activate tenant
-        planExpiry: new Date(new Date().setDate(new Date().getDate() + 30)), // Set 30-day expiry
-      },
-      { new: true }
-    );
-    return updatedTenant;
-  } catch (error) {
-    console.error("Error updating tenant after payment:", error);
-  }
-};
-
-
-
-
-const Razorpay = require("razorpay");
-require("dotenv").config();
-
-// Initialize Razorpay instance
-// const razorpay = new Razorpay({
-//   key_id: process.env.RAZORPAY_KEY_ID,
-//   key_secret: process.env.RAZORPAY_KEY_SECRET,
-// });
-const razorpay = new Razorpay({
-  key_id: "rzp_test_Fazj1lnM4XWuVB",
-  key_secret: "jVAFLzbeT5Bmih4D4m6dcYO6",
-});
-
-
 // 🛒 Create an Order (UPI Payment)
 const createOrder = async (req, res) => {
   try {
     console.log("Create order API hit!");
 
     const { amount, currency } = req.body;
-    // const stateName = req.headers.statename; // Extract state name from header
-
-    // if (!tenantId) {
-    //   return res.status(400).json({ success: false, message: "Tenant ID is required" });
-    // }
-
-    // Connect to the correct tenant database using middleware
-    // console.log(`Connecting to DB for state: ${stateName}`);
 
     const options = {
       amount, // Convert to paise (₹1 = 100 paise)
@@ -180,78 +148,6 @@ const createOrder = async (req, res) => {
     res.status(500).json({ success: false, message: "Order creation failed" });
   }
 };
-
-const verifyPayment = async (req, res) => {
-  try {
-    console.log("Verify Payment API hit!");
-
-    // const userId = req.user.id;
-    const {Payment}=req.models;
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, planDetails } = req.body;
-    // const stateName = req.headers.statename; // Extract state name from header
-
-    // if (!tenantId) {
-    //   return res.status(400).json({ success: false, message: "Tenant ID is required" });
-    // }
-
-    // console.log(`Verifying payment for state: ${stateName}, tenantId: ${tenantId}`);
-
-    // Verify Razorpay Signature
-    const generatedSignature = crypto
-      .createHmac("sha256", "jVAFLzbeT5Bmih4D4m6dcYO6") // Use Razorpay Secret Key from env
-      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-      .digest("hex");
-
-    if (generatedSignature !== razorpay_signature) {
-      return res.status(400).json({ success: false, message: "Invalid signature" });
-    }
-
-    //Writing purchaseMealPlan here only
-    const payment = new Payment({
-      // tenantId, // Save tenant ID
-      // userId:guestUser.userId,
-      transactionId: razorpay_payment_id,
-      amount: req.body.amount / 100,
-      status: "SUCCESS",
-      planDetails,
-    });
-    await payment.save();
-    // res.json({ success: true, message: "Payment verified", payment  });
-    return res.status(200).json({ success: true,newToken:guestToken, message: "User tenant updated & meal plan linked and Payment verified",payment,userId:oldUserId });
-  }catch (error) {
-      console.error("❌ Error verfiying payment :", error);
-      res.status(500).json({
-        success: false,
-        message: "Error verfiying payment",
-      });
-  }
-}
-
-const getUserPayments = async (req, res) => {
-  try {
-    console.log("I am hitting , getUserPayment")
-    const userId = req.user.id;
-    const tenantId = req.user.tenantId; // Tenant ID from request
-
-    // Convert tenantId to Mongoose ObjectId for efficient querying
-    const tenantObjectId = new mongoose.Types.ObjectId(tenantId);
-
-    // Import the Payment model from req.models
-    const { Payment } = req.models;
-
-    // Find payments for the user under the specific tenant, sorted by createdAt (latest first)
-    const payments = await Payment.find({ userId, tenantId: tenantObjectId })
-      .sort({ createdAt: -1 });
-
-    res.json({ success: true, payments });
-  } catch (error) {
-    console.error("Error fetching user payments:", error);
-    res.status(500).json({ success: false, message: "Failed to fetch payment history" });
-  }
-};
-
-
-
 
 
 const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
@@ -270,7 +166,6 @@ const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
       secretDeliveryKey,
       address,
       deliveryAreas,
-      amount,
     } = req.body.formData || {}; // Ensure `formData` exists
     
     const {
@@ -282,16 +177,28 @@ const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
     } = req.body;
 
     
-
-    if (!state || !tenantName || !owner || !contact || !ownerEmail || !ownerPassword || !secretDeliveryKey) {
+    if (!ownerEmail || !ownerPassword) {
       console.log("basic detiasls missing!");
       return res.status(400).json({ success: false, message: "Missing required fields" });
     }
 
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !planPrice || !planType) {
-      console.log("Important details missing!");
-      return res.status(400).json({ success: false, message: "Missing required payment details" });
+
+    
+    const stateDB = superAdminDB;
+    const TenantModel = stateDB.model("Tenant", Tenant.schema);
+    let existingTenant = await TenantModel.findOne({ ownerEmail });
+    if(!existingTenant){
+        if (!state || !tenantName || !owner || !contact || !secretDeliveryKey) {
+          console.log("basic detiasls missing!");
+          return res.status(400).json({ success: false, message: "Missing required fields" });
+        }
+    
+        if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !planPrice || !planType) {
+          console.log("Important details missing!");
+          return res.status(400).json({ success: false, message: "Missing required payment details" });
+        }
     }
+    
 
     console.log("Got all details!");
     console.log("Verifying the payment");
@@ -306,32 +213,66 @@ const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
     }
     console.log("payment verfied successfully!");
 
-    const stateDB = superAdminDB;
-    const TenantModel = stateDB.model("Tenant", Tenant.schema);
-    // let existingTenant = await TenantModel.findOne({ $or: [{ ownerEmail }, { contact }] });
-    let existingTenant = await TenantModel.findOne({ ownerEmail });
-    const hashedPassword = await bcrypt.hash(ownerPassword, 10);
+    // Money Integrity should be maintained 
+    const PlanModel = stateDB.model("Plan", Plan.schema);
+    const selectedPlan = await PlanModel.findOne({ name: planType });
+    console.log("SelectedPlan: ",selectedPlan);
+    if (!selectedPlan) {
+    return res.status(200).json({
+      success: false,
+      message: "Invalid plan type selected.",
+    });
+    }
+
+    if(planType!="professional"){
+    // Compare the plan price with the provided price
+      if (selectedPlan.price !== Number(planPrice)) {
+        return res.status(200).json({
+          success: false,
+          message: "Incorrect payment amount. Please send the correct amount for the selected plan.",
+        });
+      }
+    }
 
     let tenant;
     if (existingTenant) {
+      const isSamePassword = await bcrypt.compare(ownerPassword, existingTenant.ownerPassword);
+
+      if (!isSamePassword) {
+          // error
+          return res.status(200).json({
+            success: false,
+            message: "Please check Password!",
+          });
+      }
+
+      // Here the tenant already exist , now we have to make sure that the same user is not again getting the 2 rupees plan
+      if(planType=="professional"){
+        console.log("Number(planPrice): ",Number(planPrice));
+        console.log("selectedPlan.price: ",selectedPlan.price);
+        if(Number(planPrice)!=selectedPlan.price){
+          return res.status(200).json({
+            success: false,
+            message: "Free trial is over!",
+          });
+        }
+      }
+
       console.log("Tenant exists, updating info...");
-      existingTenant.tenantName = tenantName;
-      existingTenant.owner = owner;
-      existingTenant.contact = contact;
-      existingTenant.ownerPassword = hashedPassword;
-      existingTenant.bankDetails = bankDetails || existingTenant.bankDetails;
-      existingTenant.upiId = upiId || existingTenant.upiId;
-      existingTenant.secretDeliveryKey = secretDeliveryKey;
-      existingTenant.address = address;
-      existingTenant.deliveryAreas = deliveryAreas;
       existingTenant.planType = planType;
-      existingTenant.stateName = state;
       existingTenant.status = "active";
       existingTenant.planExpiry = new Date(new Date().setDate(new Date().getDate() + 30));
       await existingTenant.save();
       tenant = existingTenant;
-    } else {
+    } 
+    else {
+
+      // Create the new Razorpay_Key_ID for this new user
+      const razorpayAccountId =process.env.RAZORPAY_KEY_ID;
+       
+
       console.log("Creating new tenant...");
+      const hashedPassword = await bcrypt.hash(ownerPassword, 10);
       tenant = new TenantModel({
         stateName: state,
         tenantId: new mongoose.Types.ObjectId(),
@@ -340,7 +281,7 @@ const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
         ownerEmail,
         ownerPassword: hashedPassword,
         contact,
-        razorpayAccountId: "rzp_test_Fazj1lnM4XWuVB",
+        razorpayAccountId: razorpayAccountId,
         bankDetails: bankDetails || null,
         upiId: upiId || null,
         secretDeliveryKey,
@@ -378,6 +319,125 @@ const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
 };
 
 
-module.exports = { createTenant, verifyPayment,createOrder,createOrUpdateTenantAndVerifyPayment
-  // getTenantsByState, deleteTenant 
+
+// Payment from mobile same plan 
+// 🛒 Create an Order (UPI Payment)
+const createOrderMobile = async (req, res) => {
+  try {
+    // got the plan name , make it small case , fetch the price and then create order
+    console.log("Create order on Mobile API hit!");
+    const { planType, currency } = req.body;
+    if(!planType || !currency){
+      return res.status(400).json({ success: false, message: "Plan type not found!" });
+    }
+    const stateDB = superAdminDB;
+    const PlanModel = stateDB.model("Plan", Plan.schema);
+    const selectedPlan = await PlanModel.findOne({ name: planType.toLowerCase() });
+
+    const options = {
+      amount:(selectedPlan.price * 100), // Convert to paise (₹1 = 100 paise)
+      currency,
+      receipt: `receipt_${Date.now()}`,
+      payment_capture: 1,
+    };
+
+    const order = await razorpay.orders.create(options);
+
+    res.json({ success: true, order });
+  } catch (error) {
+    console.error("Error creating order:", error);
+    res.status(500).json({ success: false, message: "Order creation failed" });
+  }
 };
+
+
+const updateTenantAndVerifyPaymentMobile = async (req, res) => {
+  try {
+    // make sure it had passed the middleware
+    console.log("🔹 API hit: UpdateTenant and VerifyPayment Mobile");
+    console.log("req.body: ",req.body);
+
+    const {
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+      planPrice, // Add this to extract planPrice correctly
+      planType
+    } = req.body;
+
+    const {tenantId} = req.user;
+
+    
+    const stateDB = superAdminDB;
+    const TenantModel = stateDB.model("Tenant", Tenant.schema);
+    let existingTenant = await TenantModel.findOne({ tenantId });
+    if(!existingTenant){
+      return res.status(400).json({ success: false, message: "Tenant does not exist" });
+    }
+    
+
+    console.log("Got all details!");
+    console.log("Verifying the payment");
+    // // **Verify Razorpay Signature**
+    const generatedSignature = crypto
+      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest("hex");
+
+    if (generatedSignature !== razorpay_signature) {
+      return res.status(400).json({ success: false, message: "Invalid signature" });
+    }
+    console.log("payment verfied successfully!");
+
+    // Money Integrity should be maintained
+    const PlanModel = stateDB.model("Plan", Plan.schema);
+    const selectedPlan = await PlanModel.findOne({ name: planType.toLowerCase() });
+    if (!selectedPlan) {
+      return res.status(400).json({ success: false, message: "Invalid plan type" });
+    }
+    console.log("SelectedPlan:",selectedPlan);
+    console.log("planPrice:",planPrice);
+    console.log("Typeof(planPrice):",typeof(planPrice));
+    
+
+    // Compare the plan price with the provided price
+    if (selectedPlan.price !== (planPrice/100)) {
+      return res.status(400).json({
+        success: false,
+        message: "Incorrect payment amount. Please send the correct amount for the selected plan.",
+      });
+    }
+
+
+    console.log("Tenant exists, updating info...");
+    existingTenant.planType = planType.toLowerCase();
+    existingTenant.status = "active";
+    existingTenant.planExpiry = new Date(new Date().setDate(new Date().getDate() + 30));
+    await existingTenant.save();
+  
+    console.log("Saving payment record...");
+    console.log("checking Payment model:", Payment);
+
+    const payment = new Payment({
+      tenantId: tenantId,
+      transactionId: razorpay_payment_id,
+      amount: Number(planPrice),
+      status: "SUCCESS",
+      planDetails: planType,
+    });
+    await payment.save();
+
+    return res.status(200).json({
+      success: true,
+      message:"Tenant updated and payment verified successfully",
+      payment,
+    });
+  } catch (error) {
+    console.error("❌ Error processing tenant and payment:", error);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+
+
+module.exports = { createTenant,createOrder,createOrUpdateTenantAndVerifyPayment, createOrderMobile,updateTenantAndVerifyPaymentMobile};

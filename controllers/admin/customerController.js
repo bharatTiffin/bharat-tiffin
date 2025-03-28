@@ -1,11 +1,23 @@
 const mongoose = require('mongoose');
-
+const redisClient = require("../../config/redisClient")
 
 //Testing done working
 const getAllCustomers = async (req, res) => {
     const { User, Credit, MealPlan } = req.models;
     try {
         let { tenantId } = req.user;
+
+        const cacheKey = `userCreditDashboard:${tenantId}`; // Unique key for caching
+        console.log("cahchekey: ",cacheKey)
+        // 1. Check if data is in Redis
+        const cachedData = await redisClient.get(cacheKey);
+        if (cachedData) {
+            console.log("Cache Hit: Returning Cached Data userCreditDashboard");
+            // return res.status(200).json(JSON.parse(cachedData)); // Return cached response
+            return res.status(200).json(JSON.parse(cachedData));
+        }
+        console.log("Cache Miss: Fetching from MongoDB");
+
 
         console.log("🔍 Received Tenant ID:", tenantId, "Type:", typeof tenantId);
 
@@ -61,6 +73,11 @@ const getAllCustomers = async (req, res) => {
                 },
             },
         ]);
+
+        // 2. Store data in Redis (Set Expiry for 10 minutes)
+        await redisClient.set(cacheKey, JSON.stringify(customers), {
+            EX: 600, // Expire after 600 seconds (10 minutes)
+        });
 
         console.log("👀 Found Customers:", customers);
 

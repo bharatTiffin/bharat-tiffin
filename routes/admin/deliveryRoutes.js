@@ -14,7 +14,7 @@ router.get("/getTiffinUserCustomer",verifyAdmin,tenantMiddleware,getTiffinSystem
 
 router.post("/assignDeliveries",verifyAdmin,tenantMiddleware,assignDelivery)
 router.get("/getAllDeliveries",verifyAdmin,tenantMiddleware,getAllDeliveries)
-router.delete("/deleteDelivery/delete/:deliveryId/:customerId",verifyAdmin,tenantMiddleware,deleteDelivery)
+router.delete("/deleteDelivery/delete/:deliveryId/:customerId/:id",verifyAdmin,tenantMiddleware,deleteDelivery)
 router.get("/adminReportMissedTiffins",verifyAdmin,tenantMiddleware,adminReportMissedTiffins)
 router.post("/refundCredits",verifyAdmin,tenantMiddleware,refundCredits)
 

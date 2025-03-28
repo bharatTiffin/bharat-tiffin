@@ -60,7 +60,8 @@ const TenantSchema = new mongoose.Schema(
     planType: {
       type: String,
       // enum: ["A", "B", "C"], // A = Basic, B = Premium, C = Enterprise
-      default: "A", // Default: Basic Plan
+      enum: ["starter","professional","enterprise"], // A = Basic, B = Premium, C = Enterprise
+      default: "starter", // Default: Basic Plan
     },
     
     razorpayAccountId:{

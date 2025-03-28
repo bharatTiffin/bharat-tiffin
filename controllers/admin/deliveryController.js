@@ -8,14 +8,93 @@ const Tenant = require("../../models/superAdmin/Tenants");
 
 // const admin = require("firebase-admin");
 const admin = require('../../index');
+const redisClient = require("../../config/redisClient")
+
+
+// const getDeliveryUsers = async (req, res) => {
+//     try {
+//         const {tenantId} = req.user;
+//         const User = req.dbConnection.model("User", UserSchema);
+
+//         if (!tenantId) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: "Tenant ID is required.",
+//             });
+//         }
+        
+      
+
+//         const cacheKey = `deliveryUsers:${tenantId}`; // Unique cache key for each tenant
+//         // Check Redis cache first
+//         const cachedData = await redisClient.get(cacheKey);
+//         if (cachedData) {
+//           console.log("Cache Hit: Returning Cached Data of DeliveryUsers");
+//           return res.status(200).json({ data: JSON.parse(cachedData), cached: true });
+//         }
+//         console.log("Cache Miss: getDeliveryUsers Fetching from MongoDB");
+
+
+//         // Fetch users with role 'delivery'
+//         const deliveryUsers = await User.find({ role: 'delivery', tenantId: tenantId });
+        
+
+//         const data = deliveryUsers;
+//         // 2. Store data in Redis (Set Expiry for 10 minutes)
+//         await redisClient.set(cacheKey, JSON.stringify(data), {
+//             EX: 600, // Expire after 600 seconds (10 minutes)
+//         });
+//         console.log("customers:",deliveryUsers)
+//         // Send the response with the fetched users
+//         res.status(200).json({
+//             success: true,
+//             message: 'Delivery users retrieved successfully',
+//             data: deliveryUsers,
+//         });
+//     } catch (error) {
+//         // Handle any errors during the operation
+//         console.error('Error fetching delivery users:', error);
+//         res.status(500).json({
+//             success: false,
+//             message: 'An error occurred while fetching delivery users',
+//         });
+//     }
+// };
 
 
 const getDeliveryUsers = async (req, res) => {
     try {
+        const {tenantId} = req.user;
         const User = req.dbConnection.model("User", UserSchema);
-        // Fetch users with role 'delivery'
-        const deliveryUsers = await User.find({ role: 'delivery' });
 
+        if (!tenantId) {
+            return res.status(400).json({
+                success: false,
+                message: "Tenant ID is required.",
+            });
+        }
+        
+      
+
+        const cacheKey = `deliveryUsers:${tenantId}`; // Unique cache key for each tenant
+        // Check Redis cache first
+        const cachedData = await redisClient.get(cacheKey);
+        if (cachedData) {
+          console.log("Cache Hit: Returning Cached Data of DeliveryUsers");
+          return res.status(200).json({ data: JSON.parse(cachedData), cached: true });
+        }
+        console.log("Cache Miss: getDeliveryUsers Fetching from MongoDB");
+
+
+        // Fetch users with role 'delivery'
+        const deliveryUsers = await User.find({ role: 'delivery', tenantId: tenantId });
+        
+
+        const data = deliveryUsers;
+        // 2. Store data in Redis (Set Expiry for 10 minutes)
+        await redisClient.set(cacheKey, JSON.stringify(data), {
+            EX: 600, // Expire after 600 seconds (10 minutes)
+        });
         console.log("customers:",deliveryUsers)
         // Send the response with the fetched users
         res.status(200).json({
@@ -40,9 +119,20 @@ const getTiffinSystemCustomers = async (req, res) => {
         const Credit = req.dbConnection.model("Credit", CreditSchema);
         const MealPlan = req.dbConnection.model("MealPlan", MealPlanSchema);
 
+        const {tenantId} = req.user;
+
+        const cacheKey = `tiffinSystemCustomers:${tenantId}`; // Unique cache key for each tenant
+        // Check Redis cache first
+        const cachedData = await redisClient.get(cacheKey);
+        if (cachedData) {
+          console.log("Cache Hit: Returning Cached Data of tiffinSystemCustomers");
+          return res.status(200).json({ data: JSON.parse(cachedData), cached: true });
+        }
+        console.log("Cache Miss: Fetching getTiffinSystemCustomers from MongoDB");
+
         // Step 1: Get all users with role "customer"
         // const customers = await User.find({ role: "guest" }).select("_id");
-        const customers = await User.find({ role: { $in: ["guest", "customer"] } }).select("_id");
+        const customers = await User.find({ role: { $in: ["guest", "customer"] },tenantId }).select("_id");
 
         console.log("customers: ",customers)
 
@@ -98,6 +188,14 @@ const getTiffinSystemCustomers = async (req, res) => {
                 };
             })
         );
+
+        if(1){
+            const customers=result;
+            await redisClient.set(cacheKey, JSON.stringify(customers), {
+                EX: 600, // Expire after 600 seconds (10 minutes)
+            });
+        }
+
         return res.status(200).json({
             success: true,
             message: "Customers retrieved successfully",
@@ -329,12 +427,23 @@ const getTiffinSystemCustomers = async (req, res) => {
 const assignDelivery = async (req, res) => {
     console.log("Assign delivery hit");
 
+    
+    const { tenantId } = req.user;
+    const cacheKey = `deliveries:${tenantId}`; // Unique cache key for Redis
+    if(cacheKey){
+        await redisClient.del(cacheKey);
+        console.log(`Deleted cache for tenant: ${tenantId}`);
+    }
+    const cacheKey2 = `dashboard:${tenantId}`;
+    await redisClient.del(cacheKey2);
+    console.log("Deleting the cache of this of dashbaord to have new deliveries count: ",tenantId)
+        
+
     try {
         const User = req.dbConnection.model("User", UserSchema);
         const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
         const Credit = req.dbConnection.model("Credit", CreditSchema);
 
-        const { tenantId } = req.user;
         const customerAssignments = req.body; // Array of {customerId, deliveryPersonId, status, date}
         console.log("TenantId: ",tenantId);
         if (!tenantId) {
@@ -378,7 +487,7 @@ const assignDelivery = async (req, res) => {
         console.log("Plan type: ",tenant);
         let maxDeliveries = 0;
 
-        if (planType === "starter") maxDeliveries = 50;
+        if (planType === "starter") maxDeliveries = 15;
         else if (planType === "professional") maxDeliveries = 200;
         else if (planType === "enterprise") maxDeliveries = Infinity; // No restriction
 
@@ -508,14 +617,34 @@ const getAllDeliveries = async (req, res) => {
     try {
         const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
         const User = req.dbConnection.model("User", UserSchema);
+        const tenantId = req.user.tenantId;
+        if (!tenantId) {
+            return res.status(400).json({
+                success: false,
+                message: "Tenant ID is required.",
+            });
+        }
 
-        console.log("Fetching all deliveries...");
+              
+        const cacheKey = `deliveries:${tenantId}`; // Unique cache key for Redis
+    
+        // Check Redis cache first
+        const cachedData = await redisClient.get(cacheKey);
+        if (cachedData) {
+          console.log("Cache Hit: Returning Cached Data");
+          return res.status(200).json({ data: JSON.parse(cachedData), cached: true });
+        }
+        console.log("Cache Miss: Fetching getAllDeliveries from MongoDB");
+
+
+        console.log("Fetching getAllDeliveries deliveries...");
 
         // Fetch all deliveries and populate customer and delivery person details
-        const deliveries = await Delivery.find()
+        const deliveries = await Delivery.find({ tenantId })
             .populate('customer', 'name email') 
             .populate('deliveryPerson', 'name email')
             .exec();
+        
 
         if (!deliveries.length) {
             return res.status(200).json({
@@ -526,7 +655,7 @@ const getAllDeliveries = async (req, res) => {
 
         // Organize deliveries by delivery person
         const deliveryPersonList = deliveries.reduce((acc, delivery) => {
-            const { deliveryPerson, customer, status, collectionStatus, date, feedback } = delivery;
+            const { _id,deliveryPerson, customer, status, collectionStatus, date, feedback } = delivery;
 
             if (!deliveryPerson || !customer) {
                 return acc; // Skip if there's missing data
@@ -544,6 +673,7 @@ const getAllDeliveries = async (req, res) => {
             }
 
             acc[deliveryPerson._id].deliveries.push({
+                _id,
                 customer: {
                     _id: customer._id,
                     name: customer.name,
@@ -560,6 +690,12 @@ const getAllDeliveries = async (req, res) => {
 
         // Convert the object to an array for structured response
         const structuredResponse = Object.values(deliveryPersonList);
+
+        const deliveryPersons= structuredResponse;
+        // 2. Store data in Redis (Set Expiry for 10 minutes)
+        await redisClient.set(cacheKey, JSON.stringify(deliveryPersons), {
+            EX: 600, // Expire after 600 seconds (10 minutes)
+        });
 
         res.status(200).json({
             success: true,
@@ -579,16 +715,33 @@ const getAllDeliveries = async (req, res) => {
 const deleteDelivery = async (req, res) => {
     console.log("!2345")
     try {
-      const { deliveryId, customerId } = req.params;
+      const { deliveryId, customerId,id } = req.params;
+      const {tenantId}=req.user;
   
       if (!deliveryId || !customerId) {
         return res.status(400).json({ message: 'Delivery ID and Customer ID are required.' });
       }
+
+      
+
+      const cacheKey = `deliveries:${tenantId}`; // Unique cache key for Redis
+      if(cacheKey){
+          await redisClient.del(cacheKey);
+          console.log(`Deleted cache for tenant: ${tenantId}`);
+      }
+
+      const cacheKey2 = `dashboard:${tenantId}`;
+      await redisClient.del(cacheKey2);
+      console.log("Deleting the cache of this new entering tenant: ",tenantId)
+          
+
       const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
-      const delivery = await Delivery.findOneAndDelete({
-        deliveryPerson: deliveryId,
-        customer: customerId,
-      });
+    //   const delivery = await Delivery.findOneAndDelete({
+    //     deliveryPerson: deliveryId,
+    //     customer: customerId,
+    //     tenantId
+    //   });
+    const delivery = await Delivery.findOneAndDelete({ _id: id, tenantId });
   
       if (!delivery) {
         return res.status(404).json({ message: 'Delivery not found.' });
@@ -608,6 +761,22 @@ const adminReportMissedTiffins = async(req,res)=>{
         const { tenantId } = req.user;
         const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
         const User = req.dbConnection.model("User", UserSchema);
+
+        if (!tenantId) {
+            return res.status(400).json({ message: "Tenant ID is required" });
+          }
+      
+        const cacheKey = `missedTiffins:${tenantId}`; // Unique cache key for Redis
+    
+        // Check Redis cache first
+        const cachedData = await redisClient.get(cacheKey);
+        if (cachedData) {
+          console.log("Cache Hit: Returning Cached Data");
+          return res.status(200).json({ data: JSON.parse(cachedData), cached: true });
+        }
+        console.log("Cache Miss: Fetching from MongoDB");
+
+
         // Query the Delivery collection to find all deliveries with status 'Missed'
         const missedDeliveries = await Delivery.find({  
             tenantId,
@@ -623,6 +792,10 @@ const adminReportMissedTiffins = async(req,res)=>{
             return res.status(404).json({ message: 'No missed deliveries found' });
         }
         
+        // 2. Store data in Redis (Set Expiry for 10 minutes)
+        await redisClient.set(cacheKey, JSON.stringify(missedDeliveries), {
+            EX: 600, // Expire after 600 seconds (10 minutes)
+        });
         // Send the missed deliveries as a response
         return res.status(200).json(missedDeliveries);
     } catch (error) {
@@ -640,6 +813,13 @@ const refundCredits = async (req, res) => {
     const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
     const Credit = req.dbConnection.model("Credit", CreditSchema);
     const User = req.dbConnection.model("User", UserSchema);
+
+
+    const cacheKey = `missedTiffins:${tenantId}`; // Unique cache key for Redis
+    if(cacheKey){
+        await redisClient.del(cacheKey);
+        console.log(`Deleted cache for tenant: ${tenantId}`);
+    }
 
     try {
         // Step 1: Fetch the delivery (Ensuring tenant security)

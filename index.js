@@ -42,12 +42,16 @@ const superAdminauthRoutes = require('./routes/superAdmin/authRoutes');
 const superAdminStateRoutes = require('./routes/superAdmin/stateRoutes');
 const superAdminTenantRoutes = require('./routes/superAdmin/tenantRoutes');
 const superAdminPaymentRoutes = require("./routes/superAdmin/paymentRoutes");
+const superAdminPlanRoutes = require("./routes/superAdmin/planRoutes");
+const superAdminkeyRoutes = require("./routes/superAdmin/keyRoutes");
 
 //Admin Routes
 app.use('/api/superadmin', superAdminauthRoutes);  // SuperAdmin Authentication (Register & Login)
 app.use('/api/superadmin', superAdminStateRoutes);  // SuperAdmin State
 app.use('/api/superadmin', superAdminTenantRoutes);  // SuperAdmin Tenants
 app.use('/api/superadmin', superAdminPaymentRoutes);  // SuperAdmin Payment Routes
+app.use('/api/superadmin', superAdminPlanRoutes);  // SuperAdmin Plan
+app.use('/api/superadmin', superAdminkeyRoutes);  // SuperAdmin Key
 
 
 // -----------------------------------------------------------------------
