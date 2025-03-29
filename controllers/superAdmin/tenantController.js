@@ -143,7 +143,7 @@ const getTenantsByState = async (req, res) => {
     }
 
     // 🔹 Cache the response in Redis for 1 hour
-    await redisClient.set(cacheKey, JSON.stringify(tenants), "EX", 3600);
+    await redisClient.set(cacheKey, JSON.stringify(tenants), "EX", 600);
 
     console.log("🔍 Tenants fetched & cached.");
     return res.status(200).json({ success: true, data: tenants });
