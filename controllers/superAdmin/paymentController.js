@@ -176,6 +176,7 @@ const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
       planType
     } = req.body;
 
+
     
     if (!ownerEmail || !ownerPassword) {
       console.log("basic detiasls missing!");

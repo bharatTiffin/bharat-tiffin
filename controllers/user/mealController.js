@@ -670,11 +670,10 @@ const updateDeliveryCollectionStatus = async (req, res) => {
           });
       }
 
-      if(status=="Not Found"){
-        const cacheKey = `missedTiffins:${tenantId}`; // Unique cache key for Redis
-        await redisClient.del(cacheKey);
-        console.log(`Deleted cache for tenant: ${tenantId}`);
-      }
+      const cacheKey2 = `missedTiffins:${tenantId}`; // Unique cache key for Redis
+      await redisClient.del(cacheKey2);
+      console.log(`Deleted cache for tenant: ${tenantId}`);
+      
 
       const cacheKey = `deliveries:${tenantId}`;
       if(cacheKey){
@@ -806,6 +805,38 @@ const getAllMealPlans2 = async (req, res) => {
 };
 
 
+const clearTiffinModal = async (req, res) => {
+  try {
+      console.log("clearTiffinModal Hit!")
+      const userId = req.user.id; // Assuming user ID is available in req.user after authentication
+
+      const { User } = req.models; // Use tenant-specific Delivery and User models
+
+      // Update the user's showTiffinModal field to an empty array
+      const updatedUser = await User.findByIdAndUpdate(
+          userId,
+          { $set: { showTiffinModal: [] } },
+          { new: true } // Return the updated document
+      );
+
+      if (!updatedUser) {
+          return res.status(404).json({ success: false, message: "User not found" });
+      }
+
+      return res.status(200).json({
+          success: true,
+          message: "Tiffin modal cleared successfully",
+          user: updatedUser,
+      });
+  } catch (error) {
+      console.error("Error clearing tiffin modal:", error);
+      return res.status(500).json({
+          success: false,
+          message: "Internal Server Error",
+      });
+  }
+};
 
 
-module.exports = { getAllMealPlans2,getAllMealPlans,purchaseMealPlan,updateDeliveryStatus,closeTiffinModal,getDeliverUserData,notifyCustomerTiffin,getDeliveryDetails,optOutMeal,getNotCollectedDeliveriesByUserId,updateDeliveryCollectionStatus };
+
+module.exports = { clearTiffinModal,getAllMealPlans2,getAllMealPlans,purchaseMealPlan,updateDeliveryStatus,closeTiffinModal,getDeliverUserData,notifyCustomerTiffin,getDeliveryDetails,optOutMeal,getNotCollectedDeliveriesByUserId,updateDeliveryCollectionStatus };

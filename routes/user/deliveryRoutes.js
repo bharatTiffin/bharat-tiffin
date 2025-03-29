@@ -1,7 +1,7 @@
 const express = require("express")
 const router = express.Router()
 const {
-    updateDeliveryStatus,closeTiffinModal,getDeliverUserData,notifyCustomerTiffin,getDeliveryDetails,getNotCollectedDeliveriesByUserId,updateDeliveryCollectionStatus
+    updateDeliveryStatus,closeTiffinModal,getDeliverUserData,notifyCustomerTiffin,getDeliveryDetails,getNotCollectedDeliveriesByUserId,updateDeliveryCollectionStatus,clearTiffinModal
 } = require("../../controllers/user/mealController")
 
 const { auth,isDeliveryBoy,isCustomer } = require("../../middlewares/auth")
@@ -14,6 +14,11 @@ router.post("/closeTiffinModal", auth,tenantMiddleware,closeTiffinModal)
 router.post("/getDeliveryDetails", auth,isCustomer,tenantMiddleware,getDeliveryDetails)
 router.get("/getNotCollectedDeliveriesByUserId", auth,isDeliveryBoy,tenantMiddleware,getNotCollectedDeliveriesByUserId)
 router.post("/collectionStatus", auth,isDeliveryBoy,tenantMiddleware,updateDeliveryCollectionStatus)
+router.post("/collectionStatus", auth,isDeliveryBoy,tenantMiddleware,updateDeliveryCollectionStatus)
+
+
+router.put("/clear-tiffin-modal", auth,tenantMiddleware, clearTiffinModal);
+
 
 
 

@@ -641,8 +641,8 @@ const getAllDeliveries = async (req, res) => {
 
         // Fetch all deliveries and populate customer and delivery person details
         const deliveries = await Delivery.find({ tenantId })
-            .populate('customer', 'name email') 
-            .populate('deliveryPerson', 'name email')
+            .populate('customer', 'name email contact') 
+            .populate('deliveryPerson', 'name email contact')
             .exec();
         
 
@@ -666,7 +666,8 @@ const getAllDeliveries = async (req, res) => {
                     deliveryPerson: {
                         _id: deliveryPerson._id,
                         name: deliveryPerson.name,
-                        email: deliveryPerson.email
+                        email: deliveryPerson.email,
+                        contact: deliveryPerson.contact
                     },
                     deliveries: []
                 };
@@ -677,7 +678,8 @@ const getAllDeliveries = async (req, res) => {
                 customer: {
                     _id: customer._id,
                     name: customer.name,
-                    email: customer.email
+                    email: customer.email,
+                    contact: customer.contact,
                 },
                 status,
                 collectionStatus,

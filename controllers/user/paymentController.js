@@ -5,52 +5,6 @@ const crypto = require("crypto");
 const mongoose = require("mongoose");
 require("dotenv").config();
 const redisClient = require("../../config/redisClient")
-
-
-// Initialize Razorpay instance
-// const razorpay = new Razorpay({
-//   key_id: process.env.RAZORPAY_KEY_ID,
-//   key_secret: process.env.RAZORPAY_KEY_SECRET,
-// });
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID,
-  key_secret: process.env.RAZORPAY_KEY_SECRET,
-});
-
-
-// 🛒 Create an Order (UPI Payment)
-exports.createOrder = async (req, res) => {
-  try {
-    console.log("Create order API hit!");
-
-    const { amount, currency } = req.body;
-    // const stateName = req.headers.statename; // Extract state name from header
-
-    // if (!tenantId) {
-    //   return res.status(400).json({ success: false, message: "Tenant ID is required" });
-    // }
-
-    // Connect to the correct tenant database using middleware
-    // console.log(`Connecting to DB for state: ${stateName}`);
-
-    const options = {
-      amount, // Convert to paise (₹1 = 100 paise)
-      currency,
-      receipt: `receipt_${Date.now()}`,
-      payment_capture: 1,
-    };
-
-    const order = await razorpay.orders.create(options);
-
-    res.json({ success: true, order });
-  } catch (error) {
-    console.error("Error creating order:", error);
-    res.status(500).json({ success: false, message: "Order creation failed" });
-  }
-};
-
-
-
 const {purchaseMealPlan} = require("../../controllers/user/mealController");
 const { default: axios } = require("axios");
 const Tenant = require("../../models/superAdmin/Tenants");
@@ -63,18 +17,47 @@ const DeliverySchema = require("../../models/stateSpecific/Delivery");
 const { connectToStateDB } = require("../../config/database");
 const jwt = require("jsonwebtoken");
 
+const razorpay = new Razorpay({
+  key_id: process.env.RAZORPAY_KEY_ID,
+  key_secret: process.env.RAZORPAY_KEY_SECRET,
+});
 
+
+// 🛒 Create an Order (UPI Payment)
+exports.createOrder = async (req, res) => {
+  try {
+    console.log("Create order API hit!");
+
+    const { amount, currency } = req.body;
+
+    const options = {
+      amount, // Convert to paise (₹1 = 100 paise)
+      currency,
+      receipt: `receipt_${Date.now()}`,
+      payment_capture: 1,
+    };
+
+    const order = await razorpay.orders.create(options);
+
+    console.log("Order created Successfully!",order);
+    res.json({ success: true, order });
+  } catch (error) {
+    console.error("Error creating order:", error);
+    res.status(500).json({ success: false, message: "Order creation failed" });
+  }
+};
 
 exports.verifyPayment = async (req, res) => {
   try {
     console.log("Verify Payment API hit!");
 
     const {Payment}=req.models;
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, planDetails } = req.body;
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, planDetails,tenantId,mealPlanId } = req.body;
 
-    // if (!tenantId) {
-    //   return res.status(400).json({ success: false, message: "Tenant ID is required" });
-    // }
+    if ( !razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !planDetails || !tenantId || !mealPlanId) {
+      return res.status(400).json({ success: false, message: "Important ID are missing" });
+    }
+
 
     // console.log(`Verifying payment for state: ${stateName}, tenantId: ${tenantId}`);
 
@@ -88,8 +71,7 @@ exports.verifyPayment = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid signature" });
     }
 
-    //Writing purchaseMealPlan here only
-    const {mealPlanId,tenantId} = req.body;
+    console.log("Signature is correct!");
 
 
     const cacheKey = `dashboard:${tenantId}`;

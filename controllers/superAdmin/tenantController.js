@@ -112,6 +112,7 @@ const createTenant = async (req, res) => {
   }
 };
 
+//Implement detelte controller also and make sure to delte the tenanat id 
 
 const getTenantsByState = async (req, res) => {
   try {
