@@ -524,39 +524,52 @@
 
 // cashfreeWebhookMiddleware.js (Conceptual - Requires Cashfree Docs)
 
+
 require("dotenv").config();
 const crypto = require("crypto");
 
-const CASHFREE_SECRET_KEY = process.env.PG_SECRET_KEY;
-
 exports.cashfreeWebhookMiddleware = (req, res, next) => {
-    const chunks = [];
+    // Skip body parsing for non-POST requests
+    if (req.method !== 'POST') return next();
+
+    let chunks = [];
     req.on('data', chunk => chunks.push(chunk));
-    
     req.on('end', () => {
         try {
             const rawBody = Buffer.concat(chunks).toString('utf8');
-            const signature = req.headers['x-webhook-signature'];
             
+            // Verify signature exists
+            const signature = req.headers['x-webhook-signature'];
             if (!signature) {
-                console.error('Missing signature');
-                return res.status(401).send('Unauthorized');
+                console.error('⚠️ Missing webhook signature');
+                return res.status(401).json({ error: 'Unauthorized' });
             }
 
-            const hmac = crypto.createHmac('sha256', process.env.PG_SECRET_KEY)
-                             .update(rawBody)
-                             .digest('base64');
+            // Compute signature
+            const computedSignature = crypto
+                .createHmac('sha256', process.env.PG_SECRET_KEY)
+                .update(rawBody)
+                .digest('base64');
 
-            if (hmac !== signature) {
-                console.error(`Invalid signature\nExpected: ${hmac}\nReceived: ${signature}`);
-                return res.status(401).send('Unauthorized');
+            // Validate signature
+            if (computedSignature !== signature) {
+                console.error('❌ Invalid signature');
+                console.log('Expected:', computedSignature);
+                console.log('Received:', signature);
+                return res.status(401).json({ error: 'Invalid signature' });
             }
 
-            req.rawBody = rawBody;
-            next();
+            // Attach parsed JSON to request
+            try {
+                req.webhookData = JSON.parse(rawBody);
+                next();
+            } catch (parseError) {
+                console.error('JSON parse error:', parseError);
+                return res.status(400).json({ error: 'Invalid JSON' });
+            }
         } catch (error) {
-            console.error('Webhook error:', error);
-            res.status(500).send('Server error');
+            console.error('Webhook processing error:', error);
+            res.status(500).json({ error: 'Server error' });
         }
     });
 };
