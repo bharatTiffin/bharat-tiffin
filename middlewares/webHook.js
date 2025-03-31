@@ -531,37 +531,26 @@ const CASHFREE_SECRET_KEY = process.env.PG_SECRET_KEY;
 
 exports.cashfreeWebhookMiddleware = async (req, res, next) => {
   try {
-    console.log("✅ Webhook Triggered!", req.body);
-    console.log("Webhook Headers:", req.headers);
+    // 1. Get signature from headers
+    const signature = req.headers['x-webhook-signature'];
+    if (!signature) return res.status(400).json({ message: "Missing signature" });
 
-    const clientSecret = process.env.PG_SECRET_KEY;
-    const requestBody = req.body.toString(); // Get raw body as string
+    // 2. Verify using raw body only
+    const hmac = crypto.createHmac('sha256', process.env.PG_SECRET_KEY)
+                     .update(req.rawBody)
+                     .digest('base64');
 
-    // **IMPORTANT:** Check Cashfree docs for the correct hashing algorithm and input for 2022-09-01
-    // This is just a placeholder example
-    const generatedHash = crypto
-      .createHmac("sha256", clientSecret) // Or a different algorithm if required
-      .update(requestBody) // Or a different input if required
-      .digest("hex");
-
-    const receivedSignature = req.headers["x-webhook-signature"];
-    const receivedSignatureHex = Buffer.from(receivedSignature, "base64").toString("hex");
-
-    console.log("Generated Hash (Hex):", generatedHash);
-    console.log("Received Signature (Hex):", receivedSignatureHex);
-
-    if (!crypto.timingSafeEqual(Buffer.from(generatedHash, "hex"), Buffer.from(receivedSignatureHex, "hex"))) {
-      console.error("❌ Invalid webhook signature");
-      return res.status(401).json({ message: "Unauthorized request" });
+    if (hmac !== signature) {
+      console.error(`Signature mismatch\nExpected: ${hmac}\nReceived: ${signature}`);
+      return res.status(401).json({ message: "Invalid signature" });
     }
 
-    console.log("✅ Webhook signature verified successfully!");
-
-    const { order_id, order_status, order_meta } = JSON.parse(requestBody);
-
-    // ... (rest of your code)
-
+    console.log("Successful verified!");
+    // 3. Store raw body for later use if needed
+    req.rawWebhook = req.rawBody;
+    next();
   } catch (error) {
-    // ... (error handling)
+    console.error("Webhook error:", error);
+    res.status(500).json({ message: "Server error" });
   }
 };

@@ -22,6 +22,6 @@ const router = express.Router();
 
 // router.post("/create-payment",auth,tenantMiddleware,createPayment);
 router.post("/create-payment", createPayment);
-router.post("/cashfree-webhook", express.raw({ type: 'application/json' }), cashfreeWebhookMiddleware, cashfreeWebhookController); // Apply express.raw here!
+router.post("/cashfree-webhook", cashfreeWebhookMiddleware, cashfreeWebhookController); // Apply express.raw here!
 
 module.exports = router;
