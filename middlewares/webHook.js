@@ -294,19 +294,22 @@ exports.cashfreeWebhookMiddleware = async (req, res, next) => {
     console.log("Request Body for Hashing:", requestBody);
 
     const generatedHash = crypto
-      .createHmac("sha256", clientSecret)
-      .update(requestBody)
-      .digest("hex"); // Changed to hex
-
-    const receivedSignature = req.headers["x-webhook-signature"];
-
-    console.log("Generated Hash (Hex):", generatedHash);
-    console.log("Received Signature:", receivedSignature);
-
-    if (!crypto.timingSafeEqual(Buffer.from(generatedHash, 'hex'), Buffer.from(receivedSignature, 'hex'))) { //timing safe equal
-      console.error("❌ Invalid webhook signature");
-      return res.status(401).json({ message: "Unauthorized request" });
-    }
+    .createHmac("sha256", clientSecret)
+    .update(requestBody)
+    .digest("hex"); // Hexadecimal encoding
+  
+  const receivedSignature = req.headers["x-webhook-signature"];
+  
+  // Convert received signature from Base64 to hexadecimal
+  const receivedSignatureHex = Buffer.from(receivedSignature, "base64").toString("hex");
+  
+  console.log("Generated Hash (Hex):", generatedHash);
+  console.log("Received Signature (Hex):", receivedSignatureHex);
+  
+  if (!crypto.timingSafeEqual(Buffer.from(generatedHash, "hex"), Buffer.from(receivedSignatureHex, "hex"))) {
+    console.error("❌ Invalid webhook signature");
+    return res.status(401).json({ message: "Unauthorized request" });
+  }
 
     console.log("✅ Webhook signature verified successfully!");
 
