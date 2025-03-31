@@ -225,97 +225,12 @@ admin.initializeApp({
 module.exports = admin;
 
 
-// Add this at the top of your file
-const crypto = require("crypto");
 
-// Middleware to capture raw body BEFORE express.json()
-// const rawBodyMiddleware = (req, res, next) => {
-//     let data = '';
-//     req.setEncoding('utf8');
-//     req.on('data', (chunk) => {
-//         data += chunk;
-//     });
-//     req.on('end', () => {
-//         req.rawBody = data;
-//         next();
-//     });
-// };
-
-// const rawBodyMiddleware = (req, res, next) => {
-//   let data = [];
-//   req.on('data', chunk => {
-//       data.push(chunk);
-//   });
-//   req.on('end', () => {
-//       req.rawBody = Buffer.concat(data).toString('utf8');
-//       next();
-//   });
-// };
-
-app.use((req, res, next) => {
-  if (req.originalUrl === '/api/user/testingPayment/cashfree-webhook') {
-      // Let the webhook middleware handle raw body
-      next();
-  } else {
-      // For other routes, use standard JSON parsing
-      express.json()(req, res, next);
-  }
-});
-
-app.post('/api/user/testingPayment/cashfree-webhook', (req, res) => {
-  const chunks = [];
-  
-  console.log("API hit!");
-  req.on('data', chunk => chunks.push(chunk));
-  req.on('end', async () => {
-    try {
-      const rawBody = Buffer.concat(chunks).toString('utf8');
-      console.log("rawBody: ",rawBody);
-      const signature = req.headers['x-webhook-signature'];
-      
-      // 1. Verify signature exists
-      if (!signature) {
-        console.error('🚨 Missing webhook signature');
-        return res.status(401).send('Unauthorized');
-      }
-
-      // 2. Compute HMAC
-      const hmac = crypto.createHmac('sha256', process.env.PG_SECRET_KEY)
-                       .update(rawBody)
-                       .digest('base64');
-
-      console.log("hmac: ",hmac);
-      console.log("signature: ",signature);
-      // 3. Validate signature
-      if (hmac !== signature) {
-        console.error('❌ Invalid signature');
-        return res.status(401).send('Unauthorized');
-      }
-      console.log("Verified Successfully!");
-
-      // 4. Process webhook (parse only AFTER verification)
-      const event = JSON.parse(rawBody);
-      console.log('✅ Valid webhook:', event.event_type);
-      
-      // 5. Respond immediately
-      res.status(200).send('OK');
-      
-      // 6. Process asynchronously (optional)
-      handleWebhookEvent(event);
-      
-    } catch (error) {
-      console.error('Webhook processing error:', error);
-      res.status(500).send('Server Error');
-    }
-  });
-});
 
 
 // Middleware to parse JSON request body
-// Apply middleware in THIS ORDER:
-// app.use(rawBodyMiddleware); 
-// app.use(express.json());
-// app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 // Enable CORS
 const cors = require('cors');
@@ -377,7 +292,6 @@ const userdeliveryRoute = require('./routes/user/deliveryRoutes');
 const userDataRoutes = require('./routes/user/userDataRoutes');
 const userPaymentRoute = require('./routes/user/paymentRoutes');
 const userMailRoute = require('./routes/user/emailRoute');
-const userPaymentTestingRoute = require('./routes/user/testingPaymentRoutes');
 
 
 //User Routes
@@ -387,8 +301,6 @@ app.use('/api/user', userMealPurchaseRoutes);  // MealPlanPurchase
 app.use('/api/user', userdeliveryRoute);  // Deliveiresget
 app.use('/api/user', userMailRoute);  // Send Mail
 app.use('/api/user/payment', userPaymentRoute);  // Payment
-
-app.use('/api/user/testingPayment', userPaymentTestingRoute);  // Payment Testing
 
 // -----------------------------------------------------------------------
 
