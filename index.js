@@ -229,18 +229,28 @@ module.exports = admin;
 const crypto = require("crypto");
 
 // Middleware to capture raw body BEFORE express.json()
-const rawBodyMiddleware = (req, res, next) => {
-    let data = '';
-    req.setEncoding('utf8');
-    req.on('data', (chunk) => {
-        data += chunk;
-    });
-    req.on('end', () => {
-        req.rawBody = data;
-        next();
-    });
-};
+// const rawBodyMiddleware = (req, res, next) => {
+//     let data = '';
+//     req.setEncoding('utf8');
+//     req.on('data', (chunk) => {
+//         data += chunk;
+//     });
+//     req.on('end', () => {
+//         req.rawBody = data;
+//         next();
+//     });
+// };
 
+const rawBodyMiddleware = (req, res, next) => {
+  let data = [];
+  req.on('data', chunk => {
+      data.push(chunk);
+  });
+  req.on('end', () => {
+      req.rawBody = Buffer.concat(data).toString('utf8');
+      next();
+  });
+};
 
 // Middleware to parse JSON request body
 // Apply middleware in THIS ORDER:

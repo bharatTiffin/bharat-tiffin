@@ -529,28 +529,34 @@ const crypto = require("crypto");
 
 const CASHFREE_SECRET_KEY = process.env.PG_SECRET_KEY;
 
-exports.cashfreeWebhookMiddleware = async (req, res, next) => {
-  try {
-    // 1. Get signature from headers
-    const signature = req.headers['x-webhook-signature'];
-    if (!signature) return res.status(400).json({ message: "Missing signature" });
+exports.cashfreeWebhookMiddleware = (req, res, next) => {
+    const chunks = [];
+    req.on('data', chunk => chunks.push(chunk));
+    
+    req.on('end', () => {
+        try {
+            const rawBody = Buffer.concat(chunks).toString('utf8');
+            const signature = req.headers['x-webhook-signature'];
+            
+            if (!signature) {
+                console.error('Missing signature');
+                return res.status(401).send('Unauthorized');
+            }
 
-    // 2. Verify using raw body only
-    const hmac = crypto.createHmac('sha256', process.env.PG_SECRET_KEY)
-                     .update(req.rawBody)
-                     .digest('base64');
+            const hmac = crypto.createHmac('sha256', process.env.PG_SECRET_KEY)
+                             .update(rawBody)
+                             .digest('base64');
 
-    if (hmac !== signature) {
-      console.error(`Signature mismatch\nExpected: ${hmac}\nReceived: ${signature}`);
-      return res.status(401).json({ message: "Invalid signature" });
-    }
+            if (hmac !== signature) {
+                console.error(`Invalid signature\nExpected: ${hmac}\nReceived: ${signature}`);
+                return res.status(401).send('Unauthorized');
+            }
 
-    console.log("Successful verified!");
-    // 3. Store raw body for later use if needed
-    req.rawWebhook = req.rawBody;
-    next();
-  } catch (error) {
-    console.error("Webhook error:", error);
-    res.status(500).json({ message: "Server error" });
-  }
+            req.rawBody = rawBody;
+            next();
+        } catch (error) {
+            console.error('Webhook error:', error);
+            res.status(500).send('Server error');
+        }
+    });
 };
