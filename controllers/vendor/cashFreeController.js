@@ -33,20 +33,23 @@ exports.createPayment = async (req, res) => {
                     tenantId: tenantId,
                     mealId: mealId,
                     stateName: stateName,
+                    payment_method_type: "upi",
+                    order_token: true,  
                 },
                 payment_methods: {
                     upi: {
-                        channel: "intent",
+                        // channel: "intent",
+                        channel: "collect",
                         upi_id: tenantUPI,
                     },
                 },
             },
             {
                 headers: {
-                    "Content-Type": "application/json",
-                    "x-api-version": "2022-09-01",
                     "x-client-id": CASHFREE_APP_ID,  
                     "x-client-secret": CASHFREE_SECRET_KEY, 
+                    "x-api-version": "2022-01-01",
+                    "Content-Type": "application/json",
                 },
             }
         );

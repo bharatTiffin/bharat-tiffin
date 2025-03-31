@@ -79,6 +79,7 @@ router.use(express.json());
 exports.cashfreeWebhookMiddleware = async (req, res, next) => {
     try {
         console.log("✅ Webhook Middleware triggered Triggered!", req.body);
+        console.log('Webhook Headers:', req.headers);
 
         // 🛑 If no body received, return error
         if (!req.body) {
@@ -95,6 +96,9 @@ exports.cashfreeWebhookMiddleware = async (req, res, next) => {
             .digest("hex");
 
         const receivedSignature = req.headers["x-webhook-signature"];
+
+        console.log("generatedHash: ",generatedHash);
+        console.log("generatedHash: ",receivedSignature);
 
         if (generatedHash !== receivedSignature) {
             console.error("❌ Invalid webhook signature");
