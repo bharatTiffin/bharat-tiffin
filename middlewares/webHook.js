@@ -537,7 +537,7 @@ exports.cashfreeWebhookMiddleware = (req, res, next) => {
     req.on('end', () => {
         try {
             const rawBody = Buffer.concat(chunks).toString('utf8');
-            
+            console.log("rawBody: ",rawBody);
             // Verify signature exists
             const signature = req.headers['x-webhook-signature'];
             if (!signature) {
