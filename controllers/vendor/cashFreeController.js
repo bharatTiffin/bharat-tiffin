@@ -48,7 +48,8 @@ exports.createPayment = async (req, res) => {
                 headers: {
                     "x-client-id": CASHFREE_APP_ID,  
                     "x-client-secret": CASHFREE_SECRET_KEY, 
-                    "x-api-version": "2022-01-01",
+                    // "x-api-version": "2022-01-01",
+                    "x-api-version": "2022-09-01",
                     "Content-Type": "application/json",
                 },
             }
