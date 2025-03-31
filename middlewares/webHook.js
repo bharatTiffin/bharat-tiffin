@@ -263,108 +263,6 @@
 //   }
 // };
 
-// require("dotenv").config();
-// const crypto = require("crypto");
-// const express = require("express");
-// const axios = require("axios");
-
-// const router = express.Router();
-
-// const CASHFREE_APP_ID = process.env.PG_CLIENT_ID;
-// const CASHFREE_SECRET_KEY = process.env.PG_SECRET_KEY;
-// const BASE_URL = process.env.CASHFREE_BASE_URL;
-
-// // Use raw body parsing instead of JSON
-// router.use(express.raw({ type: "application/json" }));
-
-// exports.cashfreeWebhookMiddleware = async (req, res, next) => {
-//   try {
-//     console.log("✅ Webhook Triggered!", req.body.toString("utf8"));
-//     console.log("Webhook Headers:", req.headers);
-
-//     if (!req.body || req.body.length === 0) {
-//       console.error("❌ Webhook body is empty!");
-//       return res.status(400).json({ message: "Bad Request: Empty body" });
-//     }
-
-//     const clientSecret = process.env.PG_SECRET_KEY;
-//     const requestBody = req.body.toString("utf8");
-
-//     // Debug: Log the exact string being hashed
-//     console.log("Request Body for Hashing:", requestBody);
-
-//     const generatedHash = crypto
-//       .createHmac("sha256", clientSecret)
-//       .update(requestBody)
-//       .digest("base64");
-
-//     const receivedSignature = req.headers["x-webhook-signature"];
-
-//     console.log("Generated Hash (Base64):", generatedHash);
-//     console.log("Received Signature:", receivedSignature);
-
-//     if (generatedHash !== receivedSignature) {
-//       console.error("❌ Invalid webhook signature");
-//       return res.status(401).json({ message: "Unauthorized request" });
-//     }
-
-//     console.log("✅ Webhook signature verified successfully!");
-
-//     // Parse the body for further processing
-//     const parsedBody = JSON.parse(requestBody);
-//     const { order_id } = parsedBody.data.order;
-//     const order_status = parsedBody.data.payment.payment_status === "SUCCESS" ? "PAID" : "FAILED";
-//     const order_meta = parsedBody.data.order_meta || {};
-
-//     if (order_status !== "PAID") {
-//       console.log(`❌ Payment for order ${order_id} is NOT successful. Status: ${order_status}`);
-//       return res.status(400).json({ success: false, message: "Payment not successful" });
-//     }
-
-//     // Verify Payment Status via Cashfree API
-//     const verifyResponse = await axios.get(`${BASE_URL}/pg/orders/${order_id}/payments`, {
-//       headers: {
-//         "x-client-id": CASHFREE_APP_ID,
-//         "x-client-secret": CASHFREE_SECRET_KEY,
-//         "x-api-version": "2022-09-01",
-//       },
-//     });
-
-//     const verifyData = verifyResponse.data;
-
-//     if (!verifyData || !Array.isArray(verifyData)) {
-//       return res.status(500).json({ success: false, message: "Invalid response from Cashfree" });
-//     }
-
-//     const isPaymentSuccessful = verifyData.some(payment => payment.payment_status === "SUCCESS");
-//     if (!isPaymentSuccessful) {
-//       console.log("❌ Payment verification failed.");
-//       return res.status(400).json({ success: false, message: "Payment verification failed" });
-//     }
-
-//     console.log(`✅ Payment verified for Order ID: ${order_id}`);
-
-//     const { tenantId, mealId, stateName } = order_meta;
-
-//     if (!tenantId || !mealId || !stateName) {
-//       console.error("❌ Missing order_meta values.");
-//       return res.status(400).json({ success: false, message: "Missing required metadata" });
-//     }
-
-//     console.log(`✅ Processing Order: Tenant: ${tenantId}, Meal: ${mealId}, State: ${stateName}`);
-
-//     req.order_id = order_id;
-//     req.tenantId = tenantId;
-//     req.mealId = mealId;
-//     req.stateName = stateName;
-
-//     next();
-//   } catch (error) {
-//     console.error("❌ Error in webhook processing:", error.message || error);
-//     return res.status(500).json({ success: false, message: "Internal server error" });
-//   }
-// };
-
 require("dotenv").config();
 const crypto = require("crypto");
 const express = require("express");
@@ -376,49 +274,43 @@ const CASHFREE_APP_ID = process.env.PG_CLIENT_ID;
 const CASHFREE_SECRET_KEY = process.env.PG_SECRET_KEY;
 const BASE_URL = process.env.CASHFREE_BASE_URL;
 
-// Use raw body parsing
-router.use(express.raw({ type: "application/json" }));
+// Middleware to parse JSON
+router.use(express.json());
 
 exports.cashfreeWebhookMiddleware = async (req, res, next) => {
   try {
-    // Convert Buffer to string immediately
-    const rawBody = req.body.toString("utf8");
-
-    console.log("✅ Webhook Triggered!", rawBody);
+    console.log("✅ Webhook Triggered!", req.body);
     console.log("Webhook Headers:", req.headers);
 
-    if (!req.body || req.body.length === 0) {
+    if (!req.body) {
       console.error("❌ Webhook body is empty!");
       return res.status(400).json({ message: "Bad Request: Empty body" });
     }
 
     const clientSecret = process.env.PG_SECRET_KEY;
+    const requestBody = req.rawBody || req.body.toString(); // Use raw body
 
-    // Use the raw string for hashing
-    console.log("Request Body for Hashing:", rawBody);
+    // Debug: Log the exact string being hashed
+    console.log("Request Body for Hashing:", requestBody);
 
     const generatedHash = crypto
       .createHmac("sha256", clientSecret)
-      .update(rawBody)
-      .digest("base64");
+      .update(requestBody)
+      .digest("hex"); // Changed to hex
 
     const receivedSignature = req.headers["x-webhook-signature"];
 
-    console.log("Generated Hash (Base64):", generatedHash);
+    console.log("Generated Hash (Hex):", generatedHash);
     console.log("Received Signature:", receivedSignature);
 
-    if (generatedHash !== receivedSignature) {
+    if (!crypto.timingSafeEqual(Buffer.from(generatedHash, 'hex'), Buffer.from(receivedSignature, 'hex'))) { //timing safe equal
       console.error("❌ Invalid webhook signature");
       return res.status(401).json({ message: "Unauthorized request" });
     }
 
     console.log("✅ Webhook signature verified successfully!");
 
-    // Parse the body for further processing
-    const parsedBody = JSON.parse(rawBody);
-    const { order_id } = parsedBody.data.order;
-    const order_status = parsedBody.data.payment.payment_status === "SUCCESS" ? "PAID" : "FAILED";
-    const order_meta = parsedBody.data.order_meta || {};
+    const { order_id, order_status, order_meta } = req.body;
 
     if (order_status !== "PAID") {
       console.log(`❌ Payment for order ${order_id} is NOT successful. Status: ${order_status}`);
@@ -430,13 +322,13 @@ exports.cashfreeWebhookMiddleware = async (req, res, next) => {
       headers: {
         "x-client-id": CASHFREE_APP_ID,
         "x-client-secret": CASHFREE_SECRET_KEY,
-        "x-api-version": "2022-09-01",
+        "x-api-version": "2022-09-01", // Note: Using 2022-09-01 here, not 2023-08-01
       },
     });
 
     const verifyData = verifyResponse.data;
 
-    if (!verifyData || !Array.isArray(verifyData)) {
+    if (!verifyData || !Array.isArray(verifyData)) { // Adjusted for payments array
       return res.status(500).json({ success: false, message: "Invalid response from Cashfree" });
     }
 
@@ -448,7 +340,7 @@ exports.cashfreeWebhookMiddleware = async (req, res, next) => {
 
     console.log(`✅ Payment verified for Order ID: ${order_id}`);
 
-    const { tenantId, mealId, stateName } = order_meta;
+    const { tenantId, mealId, stateName } = order_meta || {};
 
     if (!tenantId || !mealId || !stateName) {
       console.error("❌ Missing order_meta values.");
