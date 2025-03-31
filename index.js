@@ -255,7 +255,7 @@ const rawBodyMiddleware = (req, res, next) => {
 // Middleware to parse JSON request body
 // Apply middleware in THIS ORDER:
 app.use(rawBodyMiddleware); 
-app.use(express.json());
+// app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Enable CORS
