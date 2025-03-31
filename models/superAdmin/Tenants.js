@@ -71,6 +71,7 @@ const TenantSchema = new mongoose.Schema(
       accountNumber: String,
       ifscCode: String,
       accountHolderName: String,
+      upiId:String
     },
     secretDeliveryKey: {
       type: String,

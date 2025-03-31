@@ -91,6 +91,7 @@ const userdeliveryRoute = require('./routes/user/deliveryRoutes');
 const userDataRoutes = require('./routes/user/userDataRoutes');
 const userPaymentRoute = require('./routes/user/paymentRoutes');
 const userMailRoute = require('./routes/user/emailRoute');
+const userPaymentTestingRoute = require('./routes/user/testingPaymentRoutes');
 
 
 //User Routes
@@ -100,6 +101,8 @@ app.use('/api/user', userMealPurchaseRoutes);  // MealPlanPurchase
 app.use('/api/user', userdeliveryRoute);  // Deliveiresget
 app.use('/api/user', userMailRoute);  // Send Mail
 app.use('/api/user/payment', userPaymentRoute);  // Payment
+
+app.use('/api/user/testingPayment', userPaymentTestingRoute);  // Payment Testing
 
 // -----------------------------------------------------------------------
 
