@@ -364,24 +364,122 @@
 //   }
 // };
 
+// require("dotenv").config();
+// const crypto = require("crypto");
+// const express = require("express");
+// const axios = require("axios");
+
+// const router = express.Router();
+
+// const CASHFREE_APP_ID = process.env.PG_CLIENT_ID;
+// const CASHFREE_SECRET_KEY = process.env.PG_SECRET_KEY;
+// const BASE_URL = process.env.CASHFREE_BASE_URL;
+
+// // Middleware to parse raw JSON
+// router.use(express.raw({ type: 'application/json' })); // Important!
+
+// exports.cashfreeWebhookMiddleware = async (req, res, next) => {
+//   try {
+//     console.log("✅ Webhook Triggered!", req.body);
+//     console.log("Webhook Headers:", req.headers);
+
+//     if (!req.body) {
+//       console.error("❌ Webhook body is empty!");
+//       return res.status(400).json({ message: "Bad Request: Empty body" });
+//     }
+
+//     const clientSecret = process.env.PG_SECRET_KEY;
+//     const requestBody = req.body.toString(); // Get raw body as string
+
+//     // Debug: Log the exact string being hashed
+//     console.log("Request Body for Hashing:", requestBody);
+
+//     const generatedHash = crypto
+//       .createHmac("sha256", clientSecret)
+//       .update(requestBody)
+//       .digest("hex");
+
+//     const receivedSignature = req.headers["x-webhook-signature"];
+
+//     // Convert received signature from Base64 to hexadecimal
+//     const receivedSignatureHex = Buffer.from(receivedSignature, "base64").toString("hex");
+
+//     console.log("Generated Hash (Hex):", generatedHash);
+//     console.log("Received Signature (Hex):", receivedSignatureHex);
+
+//     if (!crypto.timingSafeEqual(Buffer.from(generatedHash, "hex"), Buffer.from(receivedSignatureHex, "hex"))) {
+//       console.error("❌ Invalid webhook signature");
+//       return res.status(401).json({ message: "Unauthorized request" });
+//     }
+
+//     console.log("✅ Webhook signature verified successfully!");
+
+//     const { order_id, order_status, order_meta } = JSON.parse(requestBody); // Parse JSON from raw string
+
+//     if (order_status !== "PAID") {
+//       console.log(`❌ Payment for order ${order_id} is NOT successful. Status: ${order_status}`);
+//       return res.status(400).json({ success: false, message: "Payment not successful" });
+//     }
+
+//     // Verify Payment Status via Cashfree API
+//     const verifyResponse = await axios.get(`${BASE_URL}/pg/orders/${order_id}/payments`, {
+//       headers: {
+//         "x-client-id": CASHFREE_APP_ID,
+//         "x-client-secret": CASHFREE_SECRET_KEY,
+//         "x-api-version": "2022-09-01",
+//       },
+//     });
+
+//     const verifyData = verifyResponse.data;
+
+//     if (!verifyData || !Array.isArray(verifyData)) {
+//       return res.status(500).json({ success: false, message: "Invalid response from Cashfree" });
+//     }
+
+//     const isPaymentSuccessful = verifyData.some(payment => payment.payment_status === "SUCCESS");
+//     if (!isPaymentSuccessful) {
+//       console.log("❌ Payment verification failed.");
+//       return res.status(400).json({ success: false, message: "Payment verification failed" });
+//     }
+
+//     console.log(`✅ Payment verified for Order ID: ${order_id}`);
+
+//     const { tenantId, mealId, stateName } = order_meta || {};
+
+//     if (!tenantId || !mealId || !stateName) {
+//       console.error("❌ Missing order_meta values.");
+//       return res.status(400).json({ success: false, message: "Missing required metadata" });
+//     }
+
+//     console.log(`✅ Processing Order: Tenant: ${tenantId}, Meal: ${mealId}, State: ${stateName}`);
+
+//     req.order_id = order_id;
+//     req.tenantId = tenantId;
+//     req.mealId = mealId;
+//     req.stateName = stateName;
+
+//     next();
+//   } catch (error) {
+//     console.error("❌ Error in webhook processing:", error.message || error);
+//     return res.status(500).json({ success: false, message: "Internal server error" });
+//   }
+// };
+
 require("dotenv").config();
 const crypto = require("crypto");
-const express = require("express");
 const axios = require("axios");
-
-const router = express.Router();
 
 const CASHFREE_APP_ID = process.env.PG_CLIENT_ID;
 const CASHFREE_SECRET_KEY = process.env.PG_SECRET_KEY;
 const BASE_URL = process.env.CASHFREE_BASE_URL;
 
-// Middleware to parse raw JSON
-router.use(express.raw({ type: 'application/json' })); // Important!
-
 exports.cashfreeWebhookMiddleware = async (req, res, next) => {
   try {
     console.log("✅ Webhook Triggered!", req.body);
     console.log("Webhook Headers:", req.headers);
+
+    console.log("Raw Request Body (Buffer):", req.body);
+    console.log("Raw Request Body (String):", req.body.toString());
 
     if (!req.body) {
       console.error("❌ Webhook body is empty!");
@@ -416,51 +514,9 @@ exports.cashfreeWebhookMiddleware = async (req, res, next) => {
 
     const { order_id, order_status, order_meta } = JSON.parse(requestBody); // Parse JSON from raw string
 
-    if (order_status !== "PAID") {
-      console.log(`❌ Payment for order ${order_id} is NOT successful. Status: ${order_status}`);
-      return res.status(400).json({ success: false, message: "Payment not successful" });
-    }
+    // ... (rest of your code)
 
-    // Verify Payment Status via Cashfree API
-    const verifyResponse = await axios.get(`${BASE_URL}/pg/orders/${order_id}/payments`, {
-      headers: {
-        "x-client-id": CASHFREE_APP_ID,
-        "x-client-secret": CASHFREE_SECRET_KEY,
-        "x-api-version": "2022-09-01",
-      },
-    });
-
-    const verifyData = verifyResponse.data;
-
-    if (!verifyData || !Array.isArray(verifyData)) {
-      return res.status(500).json({ success: false, message: "Invalid response from Cashfree" });
-    }
-
-    const isPaymentSuccessful = verifyData.some(payment => payment.payment_status === "SUCCESS");
-    if (!isPaymentSuccessful) {
-      console.log("❌ Payment verification failed.");
-      return res.status(400).json({ success: false, message: "Payment verification failed" });
-    }
-
-    console.log(`✅ Payment verified for Order ID: ${order_id}`);
-
-    const { tenantId, mealId, stateName } = order_meta || {};
-
-    if (!tenantId || !mealId || !stateName) {
-      console.error("❌ Missing order_meta values.");
-      return res.status(400).json({ success: false, message: "Missing required metadata" });
-    }
-
-    console.log(`✅ Processing Order: Tenant: ${tenantId}, Meal: ${mealId}, State: ${stateName}`);
-
-    req.order_id = order_id;
-    req.tenantId = tenantId;
-    req.mealId = mealId;
-    req.stateName = stateName;
-
-    next();
   } catch (error) {
-    console.error("❌ Error in webhook processing:", error.message || error);
-    return res.status(500).json({ success: false, message: "Internal server error" });
+    // ... (error handling)
   }
 };
