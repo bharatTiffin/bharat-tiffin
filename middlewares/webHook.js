@@ -465,41 +465,86 @@
 //   }
 // };
 
+// require("dotenv").config();
+// const crypto = require("crypto");
+// const axios = require("axios");
+
+// const CASHFREE_APP_ID = process.env.PG_CLIENT_ID;
+// const CASHFREE_SECRET_KEY = process.env.PG_SECRET_KEY;
+// const BASE_URL = process.env.CASHFREE_BASE_URL;
+
+// exports.cashfreeWebhookMiddleware = async (req, res, next) => {
+//   try {
+//     console.log("✅ Webhook Triggered!", req.body);
+//     console.log("Webhook Headers:", req.headers);
+
+//     console.log("Raw Request Body (Buffer):", req.body);
+//     console.log("Raw Request Body (String):", req.body.toString());
+
+//     if (!req.body) {
+//       console.error("❌ Webhook body is empty!");
+//       return res.status(400).json({ message: "Bad Request: Empty body" });
+//     }
+
+//     const clientSecret = process.env.PG_SECRET_KEY;
+//     const requestBody = req.body.toString(); // Get raw body as string
+
+//     // Debug: Log the exact string being hashed
+//     console.log("Request Body for Hashing:", requestBody);
+
+//     const generatedHash = crypto
+//       .createHmac("sha256", clientSecret)
+//       .update(requestBody)
+//       .digest("hex");
+
+//     const receivedSignature = req.headers["x-webhook-signature"];
+
+//     // Convert received signature from Base64 to hexadecimal
+//     const receivedSignatureHex = Buffer.from(receivedSignature, "base64").toString("hex");
+
+//     console.log("Generated Hash (Hex):", generatedHash);
+//     console.log("Received Signature (Hex):", receivedSignatureHex);
+
+//     if (!crypto.timingSafeEqual(Buffer.from(generatedHash, "hex"), Buffer.from(receivedSignatureHex, "hex"))) {
+//       console.error("❌ Invalid webhook signature");
+//       return res.status(401).json({ message: "Unauthorized request" });
+//     }
+
+//     console.log("✅ Webhook signature verified successfully!");
+
+//     const { order_id, order_status, order_meta } = JSON.parse(requestBody); // Parse JSON from raw string
+
+//     // ... (rest of your code)
+
+//   } catch (error) {
+//     // ... (error handling)
+//   }
+// };
+
+
+// cashfreeWebhookMiddleware.js (Conceptual - Requires Cashfree Docs)
+
 require("dotenv").config();
 const crypto = require("crypto");
-const axios = require("axios");
 
-const CASHFREE_APP_ID = process.env.PG_CLIENT_ID;
 const CASHFREE_SECRET_KEY = process.env.PG_SECRET_KEY;
-const BASE_URL = process.env.CASHFREE_BASE_URL;
 
 exports.cashfreeWebhookMiddleware = async (req, res, next) => {
   try {
     console.log("✅ Webhook Triggered!", req.body);
     console.log("Webhook Headers:", req.headers);
 
-    console.log("Raw Request Body (Buffer):", req.body);
-    console.log("Raw Request Body (String):", req.body.toString());
-
-    if (!req.body) {
-      console.error("❌ Webhook body is empty!");
-      return res.status(400).json({ message: "Bad Request: Empty body" });
-    }
-
     const clientSecret = process.env.PG_SECRET_KEY;
     const requestBody = req.body.toString(); // Get raw body as string
 
-    // Debug: Log the exact string being hashed
-    console.log("Request Body for Hashing:", requestBody);
-
+    // **IMPORTANT:** Check Cashfree docs for the correct hashing algorithm and input for 2022-09-01
+    // This is just a placeholder example
     const generatedHash = crypto
-      .createHmac("sha256", clientSecret)
-      .update(requestBody)
+      .createHmac("sha256", clientSecret) // Or a different algorithm if required
+      .update(requestBody) // Or a different input if required
       .digest("hex");
 
     const receivedSignature = req.headers["x-webhook-signature"];
-
-    // Convert received signature from Base64 to hexadecimal
     const receivedSignatureHex = Buffer.from(receivedSignature, "base64").toString("hex");
 
     console.log("Generated Hash (Hex):", generatedHash);
@@ -512,7 +557,7 @@ exports.cashfreeWebhookMiddleware = async (req, res, next) => {
 
     console.log("✅ Webhook signature verified successfully!");
 
-    const { order_id, order_status, order_meta } = JSON.parse(requestBody); // Parse JSON from raw string
+    const { order_id, order_status, order_meta } = JSON.parse(requestBody);
 
     // ... (rest of your code)
 
