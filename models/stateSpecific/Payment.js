@@ -7,11 +7,16 @@ const PaymentSchema = new mongoose.Schema({
     default: null,  // Default to null if not assigned
     index: true     // Ensures fast lookup
   },
-  userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true }, // Link to User
+  // userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true }, // Link to User
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, // Link to User
+  guestUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true }, // Link to User
   transactionId: { type: String, required: true, unique: true },
   amount: { type: Number, required: true },
   status: { type: String, enum: ["PENDING", "SUCCESS", "FAILED"], default: "PENDING" },
+  name: { type: String, required: true }, // Store name of the user
+  contact: { type: String, required: true }, // Store contact of the user
   planDetails: { type: Object, required: true }, // Store meal plan details
+  response: { type: Boolean, default:false }, // Store meal plan details
   createdAt: { type: Date, default: Date.now },
 });
 PaymentSchema.index({ tenantId: 1, date: -1 });

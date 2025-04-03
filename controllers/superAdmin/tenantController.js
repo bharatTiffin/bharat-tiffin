@@ -135,7 +135,7 @@ const getTenantsByState = async (req, res) => {
 
     // 🔹 Fetch tenants but exclude sensitive fields
     const tenants = await Tenant.find({ stateName }).select(
-      "-bankDetails -ownerPassword -resetPasswordToken -resetPasswordExpire -razorpayAccountId"
+      "-bankDetails -ownerPassword -resetPasswordToken -resetPasswordExpire"
     );
 
     if (tenants.length === 0) {

@@ -54,7 +54,7 @@ exports.getAllPaymentsMonthly = async (req, res) => {
     // Fetch user details for each payment
     const enrichedPayments = await Promise.all(
       payments.map(async (payment) => {
-        const user = await User.findById(payment.userId).select("name contact");
+        // const user = await User.findById(payment.userId).select("name contact");
 
         return {
           _id: payment._id,
@@ -63,9 +63,12 @@ exports.getAllPaymentsMonthly = async (req, res) => {
           status: payment.status,
           createdAt: payment.createdAt,
           planDetails: payment.planDetails,
-          user: user
-            ? { name: user.name, contact: user.contact }
-            : { name: "Left", contact: "Left" } // Handle case when user has left
+          name:payment.name,
+          contact: payment.contact,
+          response: payment.response,
+          // user: user
+          //   ? { name: user.name, contact: user.contact }
+          //   : { name: "Left", contact: "Left" } // Handle case when user has left
         };
       })
     );

@@ -9,6 +9,7 @@ const Payment = require("../../models/superAdmin/Payment");
 const Plan = require("../../models/superAdmin/Plan");
 const Razorpay = require("razorpay");
 require("dotenv").config();
+const axios = require("axios")
 
 // Initialize Razorpay instance
 const razorpay = new Razorpay({
@@ -16,120 +17,15 @@ const razorpay = new Razorpay({
   key_secret: process.env.RAZORPAY_KEY_SECRET,
 });
 
-// Previous code 
-const createTenant = async (req, res) => {
-    try {
-      console.log("cREATE TENANT HITTING!")
-      const {
-        state,
-        tenantName,
-        owner,
-        contact,
-        ownerEmail,
-        ownerPassword,
-        bankDetails,
-        upiId,
-        secretDeliveryKey,
-        address,
-        deliveryAreas,
-        planType,
-        status = "inactive", // Default to inactive until payment
-      } = req.body.formData;
-  
-      console.log("Request received: ", req.body);
-  
-      console.log("Working!");
 
-      if (!state || !tenantName || !owner || !contact || !ownerEmail || !ownerPassword || !secretDeliveryKey) {
-        console.log("state:",state)
-        console.log("state:",tenantName)
-        console.log("state:",owner)
-        console.log("state:",contact)
-        console.log("state:",ownerEmail)
-        console.log("state:",ownerPassword)
-        console.log("secretDeliveryKey:",secretDeliveryKey);
-        console.log("Working! why");
-        return res.status(400).json({
-          success: false,
-          message: "Missing required fields",
-        });
-      }
-      console.log("Working!");
-  
-      const stateDB = superAdminDB;
-      const TenantModel = stateDB.model("Tenant", Tenant.schema);
-  
-      let existingTenant = await TenantModel.findOne({ $or: [{ ownerEmail }, { contact }] });
-  
-      const hashedPassword = await bcrypt.hash(ownerPassword, 10);
-  
-      if (existingTenant) {
-        console.log("Tenant Exist just updating the info!");
-        // 🔹 If tenant exists, update the details
-        existingTenant.tenantName = tenantName;
-        existingTenant.owner = owner;
-        existingTenant.contact = contact;
-        existingTenant.ownerPassword = hashedPassword;
-        existingTenant.bankDetails = bankDetails || existingTenant.bankDetails;
-        existingTenant.upiId = upiId || existingTenant.upiId;
-        existingTenant.secretDeliveryKey = secretDeliveryKey;
-        existingTenant.address = address;
-        existingTenant.deliveryAreas = deliveryAreas;
-        existingTenant.planType = planType;  // Updating Plan Type
-        existingTenant.status = status;      // Updating Status
-  
-        await existingTenant.save();
-  
-        return res.status(200).json({
-          success: true,
-          message: `Tenant '${tenantName}' updated successfully`,
-          data: existingTenant,
-        });
-      }
-  
-      // 🔹 If tenant does not exist, create a new one
-      let razorpayAccount = process.env.RAZORPAY_KEY_ID; // Razorpay Test Mode
-
-      console.log("Creating new Tenant!");
-      const newTenant = new TenantModel({
-        stateName:state,
-        tenantId: new mongoose.Types.ObjectId(),
-        tenantName,
-        owner,
-        ownerEmail,
-        ownerPassword: hashedPassword,
-        contact,
-        razorpayAccountId: razorpayAccount,
-        bankDetails: bankDetails || null,
-        upiId: upiId || null,
-        secretDeliveryKey,
-        address,
-        deliveryAreas,
-        planType,
-        status,
-      });
-  
-      await newTenant.save();
-  
-      res.status(201).json({
-        success: true,
-        message: `Tenant '${tenantName}' created in '${state}'`,
-        data: newTenant,
-      });
-    } catch (error) {
-      console.error("❌ Error creating tenant:", error);
-      res.status(500).json({
-        success: false,
-        message: "Error creating tenant",
-      });
-    }
-};
 
 
 // 🛒 Create an Order (UPI Payment)
 const createOrder = async (req, res) => {
   try {
     console.log("Create order API hit!");
+    console.log("RAZORPAY_KEY_ID:", process.env.RAZORPAY_KEY_ID);
+console.log("RAZORPAY_KEY_SECRET:", process.env.RAZORPAY_KEY_SECRET);
 
     const { amount, currency } = req.body;
 
@@ -161,7 +57,7 @@ const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
       contact,
       ownerEmail,
       ownerPassword,
-      bankDetails,
+      // bankDetails,
       upiId,
       secretDeliveryKey,
       address,
@@ -267,11 +163,6 @@ const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
       tenant = existingTenant;
     } 
     else {
-
-      // Create the new Razorpay_Key_ID for this new user
-      const razorpayAccountId =process.env.RAZORPAY_KEY_ID;
-       
-
       console.log("Creating new tenant...");
       const hashedPassword = await bcrypt.hash(ownerPassword, 10);
       tenant = new TenantModel({
@@ -282,9 +173,8 @@ const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
         ownerEmail,
         ownerPassword: hashedPassword,
         contact,
-        razorpayAccountId: razorpayAccountId,
-        bankDetails: bankDetails || null,
-        upiId: upiId || null,
+        razorpayAccountId: upiId,
+        // upiId: upiId || null,
         secretDeliveryKey,
         address,
         deliveryAreas,
@@ -314,8 +204,16 @@ const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
       payment,
     });
   } catch (error) {
-    console.error("❌ Error processing tenant and payment:", error);
-    res.status(500).json({ success: false, message: "Server error" });
+    console.error("Razorpay API Error:", error);
+    if (error.response) {
+      console.error("Razorpay API Response Data:", error.response.data);
+      console.error("Razorpay API Response Status:", error.response.status);
+      console.error("Razorpay API Response Headers:", error.response.headers);
+    } else if (error.request) {
+      console.error("Razorpay API Request:", error.request);
+    } else {
+      console.error("Error setting up the request:", error.message);
+    }
   }
 };
 
@@ -439,6 +337,115 @@ const updateTenantAndVerifyPaymentMobile = async (req, res) => {
   }
 };
 
+
+// Previous code 
+const createTenant = async (req, res) => {
+  try {
+    console.log("cREATE TENANT HITTING!")
+    const {
+      state,
+      tenantName,
+      owner,
+      contact,
+      ownerEmail,
+      ownerPassword,
+      bankDetails,
+      upiId,
+      secretDeliveryKey,
+      address,
+      deliveryAreas,
+      planType,
+      status = "inactive", // Default to inactive until payment
+    } = req.body.formData;
+
+    console.log("Request received: ", req.body);
+
+    console.log("Working!");
+
+    if (!state || !tenantName || !owner || !contact || !ownerEmail || !ownerPassword || !secretDeliveryKey) {
+      console.log("state:",state)
+      console.log("state:",tenantName)
+      console.log("state:",owner)
+      console.log("state:",contact)
+      console.log("state:",ownerEmail)
+      console.log("state:",ownerPassword)
+      console.log("secretDeliveryKey:",secretDeliveryKey);
+      console.log("Working! why");
+      return res.status(400).json({
+        success: false,
+        message: "Missing required fields",
+      });
+    }
+    console.log("Working!");
+
+    const stateDB = superAdminDB;
+    const TenantModel = stateDB.model("Tenant", Tenant.schema);
+
+    let existingTenant = await TenantModel.findOne({ $or: [{ ownerEmail }, { contact }] });
+
+    const hashedPassword = await bcrypt.hash(ownerPassword, 10);
+
+    if (existingTenant) {
+      console.log("Tenant Exist just updating the info!");
+      // 🔹 If tenant exists, update the details
+      existingTenant.tenantName = tenantName;
+      existingTenant.owner = owner;
+      existingTenant.contact = contact;
+      existingTenant.ownerPassword = hashedPassword;
+      existingTenant.bankDetails = bankDetails || existingTenant.bankDetails;
+      existingTenant.upiId = upiId || existingTenant.upiId;
+      existingTenant.secretDeliveryKey = secretDeliveryKey;
+      existingTenant.address = address;
+      existingTenant.deliveryAreas = deliveryAreas;
+      existingTenant.planType = planType;  // Updating Plan Type
+      existingTenant.status = status;      // Updating Status
+
+      await existingTenant.save();
+
+      return res.status(200).json({
+        success: true,
+        message: `Tenant '${tenantName}' updated successfully`,
+        data: existingTenant,
+      });
+    }
+
+    // 🔹 If tenant does not exist, create a new one
+    let razorpayAccount = process.env.RAZORPAY_KEY_ID; // Razorpay Test Mode
+
+    console.log("Creating new Tenant!");
+    const newTenant = new TenantModel({
+      stateName:state,
+      tenantId: new mongoose.Types.ObjectId(),
+      tenantName,
+      owner,
+      ownerEmail,
+      ownerPassword: hashedPassword,
+      contact,
+      razorpayAccountId: razorpayAccount,
+      bankDetails: bankDetails || null,
+      upiId: upiId || null,
+      secretDeliveryKey,
+      address,
+      deliveryAreas,
+      planType,
+      status,
+    });
+
+    await newTenant.save();
+
+    res.status(201).json({
+      success: true,
+      message: `Tenant '${tenantName}' created in '${state}'`,
+      data: newTenant,
+    });
+  } catch (error) {
+    console.error("❌ Error creating tenant:", error);
+    res.status(500).json({
+      success: false,
+      message: "Error creating tenant",
+    });
+  }
+};
 
 
 module.exports = { createTenant,createOrder,createOrUpdateTenantAndVerifyPayment, createOrderMobile,updateTenantAndVerifyPaymentMobile};

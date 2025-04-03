@@ -63,16 +63,15 @@ const TenantSchema = new mongoose.Schema(
       enum: ["starter","professional","enterprise"], // A = Basic, B = Premium, C = Enterprise
       default: "starter", // Default: Basic Plan
     },
-    
     razorpayAccountId:{
       type:String,
     },
-    bankDetails: {
-      accountNumber: String,
-      ifscCode: String,
-      accountHolderName: String,
-      upiId:String
-    },
+    // bankDetails: {
+    //   accountNumber: String,
+    //   ifscCode: String,
+    //   accountHolderName: String,
+    //   upiId:String
+    // },
     secretDeliveryKey: {
       type: String,
       required: true, // Ensures every tenant has a secret key
@@ -86,9 +85,9 @@ const TenantSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
-    upiId: {
-      type: String, // If the tenant prefers UPI instead of a bank account
-    },
+    // upiId: {
+    //   type: String, // If the tenant prefers UPI instead of a bank account
+    // },
     resetPasswordToken: String,
     resetPasswordExpire: Date,
   },
