@@ -1593,6 +1593,9 @@ exports.verifyPayment = async (req, res) => {
       await redisClient.del(cacheKey);
       console.log("Deleted successfully! the cache of this past user past tenant: ",guestUser.tenantId)
 
+      const cacheKey3 = `tiffinSystemCustomers:${guestUser.tenantId}`; // Unique cache key for each tenant
+      await redisClient.del(cacheKey3);
+      console.log("Deleting the cache of this new entering tenant: ",guestUser.tenantId)
 
       console.log("Handling Past History of User!");
       // const oldTenant = await Tenant.findById(guestUser.tenantId);
