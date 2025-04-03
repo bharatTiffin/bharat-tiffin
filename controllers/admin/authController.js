@@ -50,10 +50,17 @@ const crypto = require("crypto");
 exports.loginAdmin = async (req, res) => {
     try {
         console.log("Request Body: ", req.body);
-        const { email, password } = req.body;
+        const { email, password,fcmToken } = req.body;
 
         // Find admin using the ownerEmail
         const admin = await Admin.findOne({ ownerEmail: email });
+
+        
+        if(fcmToken){
+            admin.fcmToken = fcmToken; // Update the FCM token in the database
+            await admin.save(); // Save the updated admin document
+            console.log("Admin fcm token saved!");
+        }
 
         if (!admin) {
             console.log("❌ Admin not found");

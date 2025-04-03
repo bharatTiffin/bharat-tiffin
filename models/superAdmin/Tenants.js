@@ -9,6 +9,10 @@ const TenantSchema = new mongoose.Schema(
       unique: true,
       required: true,
     },
+    fcmToken: {
+      type: String,
+      default: null,
+    },
     stateName: {
       type: String,
       required: true,

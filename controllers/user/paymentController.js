@@ -1474,6 +1474,11 @@ exports.createOrder = async (req, res) => {
     console.log("Data i am receiving in body: ",req.body)
     console.log("Data i am receiving in user: ",req.user)
 
+
+    const cacheKey = `dashboard:${tenantId}`;
+    await redisClient.del(cacheKey);
+    console.log("Deleting the cache of this new entering tenant: ",tenantId)
+
     // const stateDB = superAdminDB;
     // Basic validation
     if (!amount || isNaN(amount) || amount <= 0) {

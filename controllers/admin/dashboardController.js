@@ -147,6 +147,13 @@ const getDashboardData = async (req, res) => {
             }, 
             status: "Missed" 
         });
+
+        const pendingPaymentsCount = await Payment.countDocuments({
+            tenantId,
+            status: "PENDING",
+            createdAt: { $gte: startOfMonth, $lte: endOfMonth }
+        });
+
         
         const responseData = {
             totalCustomer: totalCustomers,
@@ -155,7 +162,8 @@ const getDashboardData = async (req, res) => {
             PlanPurchasedUser,
             totalRevenue: revenue,
             totalDeliveriesToday,
-            missedDeliveriesToday
+            missedDeliveriesToday,
+            pendingPaymentsCount
         };
 
         // 2. Store data in Redis (Set Expiry for 10 minutes)
