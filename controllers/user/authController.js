@@ -99,6 +99,12 @@ exports.login = async (req, res) => {
             return res.status(404).json({ success: false, message: "User not found!" });
         }
 
+        const isMatch = await bcrypt.compare(password, guestUser.password);
+        if (!isMatch) {
+            console.log("❌ Incorrect password");
+            return res.status(400).json({ message: "Invalid credentials" });
+        }
+
         console.log(`👤 Guest user detected: ${email}`);
 
         // 🔹 Step 2: Generate JWT Token

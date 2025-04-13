@@ -167,6 +167,7 @@ exports.signup = async (req, res) => {
 
 exports.login = async (req, res) => {
     try {
+        console.log("Login hit!");
         const { email, password, fcmToken } = req.body;
 
         if (!email || !password) {
@@ -177,6 +178,16 @@ exports.login = async (req, res) => {
 
         // 🔹 Step 1: Check if user exists
         const guestUser = await GuestUser.findOne({ email });
+
+
+        console.log("Guest User: ", guestUser);
+        console.log("Checking password");
+        const isMatch = await bcrypt.compare(password, guestUser.password);
+        if (!isMatch) {
+            console.log("❌ Incorrect password");
+            return res.status(400).json({ message: "Invalid credentials" });
+        }
+        console.log("✅ Password matched");
 
         if (!guestUser) {
             return res.status(404).json({ success: false, message: "User not found!" });
