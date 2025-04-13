@@ -1772,6 +1772,24 @@ exports.verifyPayment = async (req, res) => {
             payment.response = true;       // Mark response as true
   
             await payment.save();
+
+            //Send notification to the user
+            console.log("Send notification to the user!")
+            const message = {
+              token: fcmToken,
+              notification: {
+                title: "Tiffin Service Update",
+                body: "Your Payment has been confirmed!",
+              },
+              data: {
+                status: "confirmed",
+                guestToken
+              },
+            };
+        
+            const response = await admin.messaging().send(message);
+            console.log("FCM Notification Sent:", response);
+
     return res.status(201).json({ success: true,newToken:guestToken, message: "Meal plan purchased successfully and Payment verified", user: newUser,userId:newUser._id,payment });
     
   } catch (error) {
