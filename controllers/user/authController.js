@@ -153,6 +153,62 @@ exports.login = async (req, res) => {
 };
 
 
+exports.updateFcmToken = async (req, res) => {
+    try {
+        console.log("Update FCM Token: ", req.body);
+      const { email, fcmToken } = req.body;
+  
+      if (!email || !fcmToken) {
+        return res.status(400).json({ success: false, message: "Email and FCM Token are required." });
+      }
+  
+      // Find the guest user
+      const guestUser = await GuestUser.findOne({ email });
+  
+      if (!guestUser) {
+        return res.status(404).json({ success: false, message: "User not found!" });
+      }
+  
+      console.log("guestUser.fcmToken:", guestUser.fcmToken);
+      console.log("fcmToken:",fcmToken)
+      console.log("compare:", guestUser.fcmToken === fcmToken);
+      // If token is the same — nothing to do
+      if (guestUser.fcmToken === fcmToken) {
+        return res.status(200).json({ success: true, message: "FCM Token already up-to-date." });
+      }
+  
+      console.log("⚠️ FCM Token changed, updating...");
+  
+      // If user has a state and tenantId — update the state-specific User DB too
+      if (guestUser.state && guestUser.tenantId) {
+        const dbConnection = await connectToStateDB(guestUser.state);
+        const User = dbConnection.model("User", require("../../models/stateSpecific/User"));
+  
+        // Update FCM token in User collection
+        await User.findOneAndUpdate(
+          { _id: guestUser.userId, tenantId: guestUser.tenantId },
+          { $set: { fcmToken: fcmToken } }
+        );
+  
+        console.log("✅ FCM Token updated in state-specific User collection.");
+      }
+  
+      // Update in GuestUser collection
+      guestUser.fcmToken = fcmToken;
+      await guestUser.save();
+  
+      console.log("✅ FCM Token updated in GuestUser collection.");
+  
+      return res.status(200).json({ success: true, message: "FCM Token updated successfully." });
+  
+    } catch (error) {
+      console.error("❌ Error updating FCM token:", error);
+      return res.status(200).json({ success: false, message: "Failed to update FCM token." });
+    }
+  };
+  
+
+
 // exports.signup = async (req, res) => {
 //     console.log("User SignUp: ",req.body);
 

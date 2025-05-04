@@ -342,12 +342,22 @@ const sendNotificationToUser = async (req, res) => {
     };
 
     // Send the message to the specific user using their FCM token
-    const response = await admin.messaging().send({
-      token: fcmToken,
-      notification: payload.notification,
-    });
+    // const response = await admin.messaging().send({
+    //   token: fcmToken,
+    //   notification: payload.notification,
+    // });
 
-    console.log('Successfully sent message:', response);
+         try {
+        await admin.messaging().send({
+          token: fcmToken,
+          notification: payload.notification,
+        });
+        console.log("Notification sent successfully");
+      } catch (notificationError) {
+        console.error("Failed to send notification, but continuing:", notificationError);
+      }
+
+    // console.log('Successfully sent message:', response);
 
     return res.status(200).json({
       success: true,

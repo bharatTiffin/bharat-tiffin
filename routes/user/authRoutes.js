@@ -4,6 +4,7 @@ const {
   login,
   signup,
   forgetPassword,
+  updateFcmToken,
   resetPassword
 } = require("../../controllers/user/authController")
 
@@ -11,6 +12,7 @@ const {
 
 // Route for user login
 router.post("/login", login)
+router.post("/fcmTokenUpdation", updateFcmToken);
 
 // Route for user signup
 router.post("/signup", signup)

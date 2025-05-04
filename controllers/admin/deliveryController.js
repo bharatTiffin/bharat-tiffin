@@ -294,7 +294,8 @@ const assignDelivery = async (req, res) => {
         // 🟢 Check if the new deliveries exceed the allowed limit
         if (deliveryCount + customerAssignments.length > maxDeliveries) {
             console.log("Max deliveries reached!");
-            return res.status(400).json({error: true,message: `You can only assign ${maxDeliveries} deliveries per day for Plan ${planType}.` });
+            // return res.status(400).json({error: true,message: `You can only assign ${maxDeliveries} deliveries per day for Plan ${planType}.` });
+            return res.status(400).json({error: true,message: `You can only assign maximum ${maxDeliveries} deliveries per day` });
         }
 
         // Group deliveries by customerId to count how many each customer has
