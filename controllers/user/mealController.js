@@ -385,7 +385,13 @@ const notifyCustomerTiffin = async (req, res) => {
       console.log("message: ",message)
 
       // Send notification via FCM
-      await admin.messaging().send(message);
+      // await admin.messaging().send(message);
+      try {
+        await admin.messaging().send(message);
+        console.log("Notification sent successfully");
+      } catch (notificationError) {
+        console.error("Failed to send notification, but continuing:", notificationError);
+      }
 
       // const User = req.dbConnection.model("User", UserSchema);
       const user = await User.findById(credit.user);

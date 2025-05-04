@@ -1705,8 +1705,14 @@ exports.verifyPayment = async (req, res) => {
               },
             };
         
-            const response = await admin.messaging().send(message);
-            console.log("FCM Notification Sent:", response);
+            try {
+              await admin.messaging().send(message);
+              console.log("Notification sent successfully");
+            } catch (notificationError) {
+              console.error("Failed to send notification, but continuing:", notificationError);
+            }
+            // const response = await admin.messaging().send(message);
+            // console.log("FCM Notification Sent:", response);
 
             return res.status(200).json({ success: true,newToken:guestToken, message: "User tenant updated & meal plan linked and Payment verified",payment,userId:oldUserId });
           }
@@ -1787,8 +1793,15 @@ exports.verifyPayment = async (req, res) => {
               },
             };
         
-            const response = await admin.messaging().send(message);
-            console.log("FCM Notification Sent:", response);
+            // const response = await admin.messaging().send(message);
+            // console.log("FCM Notification Sent:", response);
+            try {
+              await admin.messaging().send(message);
+              console.log("Notification sent successfully");
+            } catch (notificationError) {
+              console.error("Failed to send notification, but continuing:", notificationError);
+            }
+            
 
     return res.status(201).json({ success: true,newToken:guestToken, message: "Meal plan purchased successfully and Payment verified", user: newUser,userId:newUser._id,payment });
     

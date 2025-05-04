@@ -211,218 +211,6 @@ const getTiffinSystemCustomers = async (req, res) => {
 };
 
 
-// const assignDelivery = async (req, res) => {
-//     console.log("Assign delivery hit");
-
-//     try {
-//         const User = req.dbConnection.model("User", UserSchema);
-//         const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
-
-//         // Extract customer assignments from request body
-//         const customerAssignments = req.body; // Array of objects {customerId, deliveryPersonId, status, date}
-//         const {tenantId} =req.user;
-
-
-//         if (!customerAssignments || customerAssignments.length === 0) {
-//             return res.status(400).json({ message: 'No customer assignments provided' });
-//         }
-
-//         const savedDeliveries = [];
-//         const deliveryNotifications = {};
-
-//         for (const assignment of customerAssignments) {
-//             const { customerId, deliveryPersonId, status = 'Pending', date } = assignment;
-
-//             // Check if customer exists
-//             const customer = await User.findById(customerId);
-//             if (!customer) {
-//                 return res.status(404).json({ message: `Customer with ID ${customerId} not found` });
-//             }
-
-
-//             // Check if delivery person exists
-//             const deliveryPerson = await User.findById(deliveryPersonId);
-//             if (!deliveryPerson) {
-//                 return res.status(404).json({ message: `Delivery person with ID ${deliveryPersonId} not found` });
-//             }
-
-//             // Create new delivery document
-//             const newDelivery = new Delivery({
-//                 customer: customerId,
-//                 deliveryPerson: deliveryPersonId,
-//                 status,
-//                 date,
-//                 tenantId,
-//             });
-
-//             // Save to database
-//             const savedDelivery = await newDelivery.save();
-//             savedDeliveries.push(savedDelivery);
-
-//             // Group FCM tokens for notifications
-//             if (deliveryPerson.fcmToken) {
-//                 if (!deliveryNotifications[deliveryPersonId]) {
-//                     deliveryNotifications[deliveryPersonId] = {
-//                         fcmToken: deliveryPerson.fcmToken,
-//                         assignments: [],
-//                     };
-//                 }
-//                 deliveryNotifications[deliveryPersonId].assignments.push({
-//                     customerName: customer.name,
-//                     date,
-//                 });
-//             }
-//         }
-
-//         // Send notifications to delivery persons
-//         const notificationPromises = Object.values(deliveryNotifications).map(async ({ fcmToken, assignments }) => {
-//             const message = {
-//                 notification: {
-//                     title: 'New Delivery Assignments',
-//                     body: `You have ${assignments.length} new delivery assignments.`,
-//                 },
-//                 token: fcmToken,
-//             };
-
-//             try {
-//                 const response = await admin.messaging().send(message);
-//                 console.log('Notification sent successfully:', response);
-//             } catch (error) {
-//                 console.error('Error sending notification:', error);
-//             }
-//         });
-
-//         await Promise.all(notificationPromises);
-
-//         // Respond with saved deliveries
-//         res.status(201).json({
-//             message: 'Deliveries assigned successfully and notifications sent.',
-//             deliveries: savedDeliveries,
-//         });
-
-//     } catch (err) {
-//         console.error('Error in assignDelivery:', err);
-//         res.status(500).json({ message: 'Server error' });
-//     }
-// };
-
-
-// const assignDelivery = async (req, res) => {
-//     console.log("Assign delivery hit");
-
-//     try {
-//         const User = req.dbConnection.model("User", UserSchema);
-//         const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
-//         const Credit = req.dbConnection.model("Credit", CreditSchema);
-
-//         const customerAssignments = req.body; // Array of {customerId, deliveryPersonId, status, date}
-//         const { tenantId } = req.user;
-
-//         if (!customerAssignments || customerAssignments.length === 0) {
-//             return res.status(400).json({ message: 'No customer assignments provided' });
-//         }
-
-//         // Group deliveries by customerId to count how many each customer has
-//         const customerDeliveryCounts = {};
-//         for (const { customerId } of customerAssignments) {
-//             customerDeliveryCounts[customerId] = (customerDeliveryCounts[customerId] || 0) + 1;
-//         }
-
-//         // Fetch all relevant customers and their credit details in one query
-//         const customerIds = Object.keys(customerDeliveryCounts);
-//         const customers = await User.find({ _id: { $in: customerIds } });
-//         const credits = await Credit.find({ user: { $in: customerIds } });
-
-//         // Map customer and credit data for quick lookup
-//         const customerMap = Object.fromEntries(customers.map(c => [c._id.toString(), c]));
-//         const creditMap = Object.fromEntries(credits.map(c => [c.user.toString(), c.availableCredits || 0]));
-
-//         const insufficientCredits = [];
-
-//         for (const customerId of customerIds) {
-//             const requiredCredits = customerDeliveryCounts[customerId];
-//             const availableCredits = creditMap[customerId] || 0;
-
-//             if (availableCredits < requiredCredits) {
-//                 insufficientCredits.push(`${customerMap[customerId]?.name || 'Unknown'} (${customerId}) has only ${availableCredits} credits left.`);
-//             }
-//         }
-
-//         if (insufficientCredits.length > 0) {
-//             return res.status(400).json({
-//                 message: "Cannot assign delivery. The following customers have insufficient credits:",
-//                 details: insufficientCredits,
-//             });
-//         }
-
-//         // Assign deliveries
-//         const savedDeliveries = [];
-//         const deliveryNotifications = {};
-
-//         for (const { customerId, deliveryPersonId, status = 'Pending', date } of customerAssignments) {
-//             if (!customerMap[customerId]) {
-//                 return res.status(404).json({ message: `Customer with ID ${customerId} not found` });
-//             }
-
-//             const deliveryPerson = await User.findById(deliveryPersonId);
-//             if (!deliveryPerson) {
-//                 return res.status(404).json({ message: `Delivery person with ID ${deliveryPersonId} not found` });
-//             }
-
-//             const newDelivery = new Delivery({
-//                 customer: customerId,
-//                 deliveryPerson: deliveryPersonId,
-//                 status,
-//                 date,
-//                 tenantId,
-//             });
-
-//             savedDeliveries.push(await newDelivery.save());
-
-//             if (deliveryPerson.fcmToken) {
-//                 if (!deliveryNotifications[deliveryPersonId]) {
-//                     deliveryNotifications[deliveryPersonId] = {
-//                         fcmToken: deliveryPerson.fcmToken,
-//                         assignments: [],
-//                     };
-//                 }
-//                 deliveryNotifications[deliveryPersonId].assignments.push({
-//                     customerName: customerMap[customerId]?.name || 'Unknown',
-//                     date,
-//                 });
-//             }
-//         }
-
-//         // Send notifications
-//         const notificationPromises = Object.values(deliveryNotifications).map(async ({ fcmToken, assignments }) => {
-//             const message = {
-//                 notification: {
-//                     title: 'New Delivery Assignments',
-//                     body: `You have ${assignments.length} new delivery assignments.`,
-//                 },
-//                 token: fcmToken,
-//             };
-
-//             try {
-//                 await admin.messaging().send(message);
-//             } catch (error) {
-//                 console.error('Error sending notification:', error);
-//             }
-//         });
-
-//         await Promise.all(notificationPromises);
-
-//         res.status(201).json({
-//             message: 'Deliveries assigned successfully and notifications sent.',
-//             deliveries: savedDeliveries,
-//         });
-
-//     } catch (err) {
-//         console.error('Error in assignDelivery:', err);
-//         res.status(500).json({ message: 'Server error' });
-//     }
-// };
-
 
 const assignDelivery = async (req, res) => {
     console.log("Assign delivery hit");
@@ -589,11 +377,19 @@ const assignDelivery = async (req, res) => {
                 token: fcmToken,
             };
 
+            // try {
+            //     await admin.messaging().send(message);
+            // } catch (error) {
+            //     console.error('Error sending notification:', error);
+            // }
+
             try {
-                await admin.messaging().send(message);
-            } catch (error) {
-                console.error('Error sending notification:', error);
+              await admin.messaging().send(message);
+              console.log("Notification sent successfully");
+            } catch (notificationError) {
+              console.error("Failed to send notification, but continuing:", notificationError);
             }
+            
         });
 
         await Promise.all(notificationPromises);
@@ -867,7 +663,14 @@ const refundCredits = async (req, res) => {
 
     console.log("4");
 
-        await admin.messaging().send(message);
+        // await admin.messaging().send(message);
+              try {
+                await admin.messaging().send(message);
+                console.log("Notification sent successfully");
+              } catch (notificationError) {
+                console.error("Failed to send notification, but continuing:", notificationError);
+              }
+        
 
     console.log("5");
 
