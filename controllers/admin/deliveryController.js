@@ -253,7 +253,8 @@ const assignDelivery = async (req, res) => {
             console.log("Renew karva lo!");
             return res.status(402).json({
                 error: true,
-                message: "Subscription expired. Please renew your plan to assign deliveries.",
+                // message: "Subscription expired. Please renew your plan to assign deliveries.",
+                message: "Please Contact us at bharattiffin.help@gmail.com to resolve issue.",
             });
         }
 
