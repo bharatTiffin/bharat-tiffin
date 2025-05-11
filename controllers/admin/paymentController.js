@@ -94,24 +94,51 @@ exports.getMealDataByYearMonth = async (req, res) => {
     const endDate = new Date(`${year}-${month}-31`);
 
     // Aggregate payments for the given tenant and month
+    // const payments = await Payment.aggregate([
+    //   {
+    //     $match: {
+    //       tenantId: new mongoose.Types.ObjectId(tenantId), // Convert tenantId to ObjectId
+    //       createdAt: { $gte: startDate, $lte: endDate }, // Filter by date range
+    //       status: "SUCCESS" // Only count successful payments
+    //     }
+    //   },
+    //   {
+    //     $group: {
+    //       _id: { $week: "$createdAt" }, // Group by week number
+    //       tiffin: { $sum: 1 } // Count the number of tiffin meal plans
+    //     }
+    //   },
+    //   {
+    //     $sort: { "_id": 1 } // Sort by week number
+    //   }
+    // ]);
+
     const payments = await Payment.aggregate([
-      {
-        $match: {
-          tenantId: new mongoose.Types.ObjectId(tenantId), // Convert tenantId to ObjectId
-          createdAt: { $gte: startDate, $lte: endDate }, // Filter by date range
-          status: "SUCCESS" // Only count successful payments
-        }
-      },
-      {
-        $group: {
-          _id: { $week: "$createdAt" }, // Group by week number
-          tiffin: { $sum: 1 } // Count the number of tiffin meal plans
-        }
-      },
-      {
-        $sort: { "_id": 1 } // Sort by week number
+  {
+    $match: {
+      tenantId: new mongoose.Types.ObjectId(tenantId),
+      createdAt: { $gte: startDate, $lte: endDate },
+      status: "SUCCESS"
+    }
+  },
+  {
+    $addFields: {
+      weekOfMonth: {
+        $ceil: { $divide: [{ $dayOfMonth: "$createdAt" }, 7] }
       }
-    ]);
+    }
+  },
+  {
+    $group: {
+      _id: "$weekOfMonth",
+      tiffin: { $sum: 1 }
+    }
+  },
+  {
+    $sort: { "_id": 1 }
+  }
+]);
+
 
     // Convert the results into the required format
     const mealDataByYear = {
