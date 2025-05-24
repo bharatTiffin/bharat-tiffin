@@ -429,65 +429,197 @@ const getDeliverUserData = async (req, res) => {
 // };
 
 
+// const { Expo } = require('expo-server-sdk');
+// require('dotenv').config();
+
+// // Create a new Expo SDK client
+// const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
+//  // Optional: Add your Expo Access Token in environment variables
+// const notifyCustomerTiffin = async (req, res) => {
+//   try {
+//     // Extract deliveryId from the request
+//     const { deliveryId } = req.body;
+//     const { tenantId } = req.user;
+//     console.log("1", tenantId, deliveryId);
+
+//     const cacheKey3 = `userCreditDashboard:${tenantId}`; // Unique cache key for Redis
+//     await redisClient.del(cacheKey3);
+//     console.log(`Deleted cache for tenant: ${tenantId}`);
+
+//     const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
+//     const User = req.dbConnection.model("User", UserSchema);
+//     // Fetch the delivery record from the database
+//     const delivery = await Delivery.findOne({ _id: deliveryId, tenantId }).populate('customer');
+
+//     if (!delivery) {
+//       return res.status(404).json({
+//         success: false,
+//         message: 'Delivery not found',
+//       });
+//     }
+
+//     console.log("2");
+
+//     // Extract the Expo push token from the customer
+//     const customer = delivery.customer;
+//     const expoPushToken = customer.fcmToken; // Assuming fcmToken field stores the Expo push token
+
+//     console.log("Customer:", customer);
+//     console.log("Expo Push Token:", expoPushToken);
+
+//     if (!expoPushToken) {
+//       return res.status(404).json({
+//         success: false,
+//         message: 'Expo Push Token not found for customer',
+//       });
+//     }
+
+//     console.log("3");
+
+//     const Credit = req.dbConnection.model("Credit", CreditSchema);
+//     // Fetch the customer's credit record
+//     const credit = await Credit.findOne({ user: customer._id });
+
+//     if (!credit) {
+//       return res.status(404).json({
+//         success: false,
+//         message: 'Credit record not found for customer',
+//       });
+//     }
+
+//     // Check if the customer has sufficient credits
+//     if (credit.availableCredits <= 0) {
+//       return res.status(400).json({
+//         success: false,
+//         message: 'User has insufficient credits to deduct! Contact Owner',
+//         message2: 'User has used all his credits',
+//       });
+//     }
+
+//     console.log("4");
+//     // Deduct one credit
+//     credit.availableCredits -= 1;
+
+//     // Save the updated credit record
+//     await credit.save();
+
+//     console.log("5");
+
+//     // Validate the Expo push token
+//     if (!Expo.isExpoPushToken(expoPushToken)) {
+//       return res.status(400).json({
+//         success: false,
+//         message: 'Invalid Expo push token',
+//       });
+//     }
+
+//     // Create the notification message for Expo
+//     const message = [
+//       {
+//         to: expoPushToken,
+//         sound: 'default',
+//         title: 'Tiffin Delivery Status',
+//         body: `Your tiffin delivery status is ${delivery.status}`,
+//         data: {
+//           deliveryId: delivery._id.toString(), // Include deliveryId in the data payload
+//         },
+//       },
+//     ];
+
+//     console.log("message: ", message);
+
+//     // Send notification via Expo
+//     try {
+//       const tickets = await expo.sendPushNotificationsAsync(message);
+//       console.log("Notification sent successfully:", tickets);
+
+//       // Handle push notification tickets (for debugging or receipt checking)
+//       for (const ticket of tickets) {
+//         if (ticket.status === 'error') {
+//           console.error(`Error sending notification: ${ticket.message}`);
+//         }
+//       }
+//     } catch (notificationError) {
+//       console.error("Failed to send notification, but continuing:", notificationError);
+//     }
+
+//     const user = await User.findById(credit.user);
+//     if (!user) {
+//       return res.status(400).json({
+//         success: false,
+//         message: 'User not found!',
+//       });
+//     }
+
+//     // Push the delivery ID into the showTiffinModal array
+//     user.showTiffinModal.push(delivery._id.toString());
+//     await user.save();
+
+//     // Update `deliveryUserResponse` to `true`
+//     delivery.deliveryUserResponse = true;
+//     await delivery.save(); // Save the updated delivery document
+
+//     // Respond back with success
+//     res.status(200).json({
+//       success: true,
+//       message: 'Notification sent successfully to customer',
+//     });
+//   } catch (error) {
+//     // Handle any errors during the operation
+//     console.error('Error notifyCustomerTiffin', error);
+//     res.status(500).json({
+//       success: false,
+//       message: 'An error occurred while sending the notification',
+//     });
+//   }
+// };
+
+
 const { Expo } = require('expo-server-sdk');
 require('dotenv').config();
 
-// Create a new Expo SDK client
 const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
- // Optional: Add your Expo Access Token in environment variables
+
 const notifyCustomerTiffin = async (req, res) => {
   try {
-    // Extract deliveryId from the request
     const { deliveryId } = req.body;
     const { tenantId } = req.user;
     console.log("1", tenantId, deliveryId);
 
-    const cacheKey3 = `userCreditDashboard:${tenantId}`; // Unique cache key for Redis
+    const cacheKey3 = `userCreditDashboard:${tenantId}`;
     await redisClient.del(cacheKey3);
     console.log(`Deleted cache for tenant: ${tenantId}`);
 
     const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
     const User = req.dbConnection.model("User", UserSchema);
-    // Fetch the delivery record from the database
+
     const delivery = await Delivery.findOne({ _id: deliveryId, tenantId }).populate('customer');
 
     if (!delivery) {
-      return res.status(404).json({
-        success: false,
-        message: 'Delivery not found',
-      });
+      return res.status(404).json({ success: false, message: 'Delivery not found' });
     }
 
     console.log("2");
 
-    // Extract the Expo push token from the customer
     const customer = delivery.customer;
-    const expoPushToken = customer.fcmToken; // Assuming fcmToken field stores the Expo push token
+    const pushToken = customer.fcmToken;
 
     console.log("Customer:", customer);
-    console.log("Expo Push Token:", expoPushToken);
+    console.log("Push Token:", pushToken);
 
-    if (!expoPushToken) {
-      return res.status(404).json({
-        success: false,
-        message: 'Expo Push Token not found for customer',
-      });
+    if (!pushToken) {
+      return res.status(404).json({ success: false, message: 'Push token not found for customer' });
     }
 
     console.log("3");
 
     const Credit = req.dbConnection.model("Credit", CreditSchema);
-    // Fetch the customer's credit record
     const credit = await Credit.findOne({ user: customer._id });
 
     if (!credit) {
-      return res.status(404).json({
-        success: false,
-        message: 'Credit record not found for customer',
-      });
+      return res.status(404).json({ success: false, message: 'Credit record not found for customer' });
     }
 
-    // Check if the customer has sufficient credits
     if (credit.availableCredits <= 0) {
       return res.status(400).json({
         success: false,
@@ -497,75 +629,76 @@ const notifyCustomerTiffin = async (req, res) => {
     }
 
     console.log("4");
-    // Deduct one credit
-    credit.availableCredits -= 1;
 
-    // Save the updated credit record
+    credit.availableCredits -= 1;
     await credit.save();
 
     console.log("5");
 
-    // Validate the Expo push token
-    if (!Expo.isExpoPushToken(expoPushToken)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid Expo push token',
-      });
-    }
+    // Check if Expo token or FCM token
+    if (pushToken.startsWith('ExponentPushToken')) {
+      // ✅ Expo notification
+      if (!Expo.isExpoPushToken(pushToken)) {
+        return res.status(400).json({ success: false, message: 'Invalid Expo push token' });
+      }
+      console.log("Expo push token is valid, sending notification to iOS device...");
 
-    // Create the notification message for Expo
-    const message = [
-      {
-        to: expoPushToken,
+      const expoMessage = [{
+        to: pushToken,
         sound: 'default',
         title: 'Tiffin Delivery Status',
         body: `Your tiffin delivery status is ${delivery.status}`,
-        data: {
-          deliveryId: delivery._id.toString(), // Include deliveryId in the data payload
-        },
-      },
-    ];
+        data: { deliveryId: delivery._id.toString() },
+      }];
 
-    console.log("message: ", message);
+      console.log("Expo message: ", expoMessage);
 
-    // Send notification via Expo
-    try {
-      const tickets = await expo.sendPushNotificationsAsync(message);
-      console.log("Notification sent successfully:", tickets);
-
-      // Handle push notification tickets (for debugging or receipt checking)
-      for (const ticket of tickets) {
-        if (ticket.status === 'error') {
-          console.error(`Error sending notification: ${ticket.message}`);
-        }
+      try {
+        const tickets = await expo.sendPushNotificationsAsync(expoMessage);
+        console.log("Expo notification sent:", tickets);
+      } catch (expoError) {
+        console.error("Expo notification error:", expoError);
       }
-    } catch (notificationError) {
-      console.error("Failed to send notification, but continuing:", notificationError);
+    } else {
+      console.log("FCM push token is valid, sending notification to Android device...");
+      // ✅ FCM notification
+      const fcmMessage = {
+        notification: {
+          title: 'Tiffin Delivery Status',
+          body: `Your tiffin delivery status is ${delivery.status}`,
+        },
+        data: {
+          deliveryId: delivery._id.toString(),
+        },
+        token: pushToken,
+      };
+
+      console.log("FCM message: ", fcmMessage);
+
+      try {
+        const fcmResponse = await admin.messaging().send(fcmMessage);
+        console.log("FCM notification sent:", fcmResponse);
+      } catch (fcmError) {
+        console.error("FCM notification error:", fcmError);
+      }
     }
 
     const user = await User.findById(credit.user);
     if (!user) {
-      return res.status(400).json({
-        success: false,
-        message: 'User not found!',
-      });
+      return res.status(400).json({ success: false, message: 'User not found!' });
     }
 
-    // Push the delivery ID into the showTiffinModal array
     user.showTiffinModal.push(delivery._id.toString());
     await user.save();
 
-    // Update `deliveryUserResponse` to `true`
     delivery.deliveryUserResponse = true;
-    await delivery.save(); // Save the updated delivery document
+    await delivery.save();
 
-    // Respond back with success
     res.status(200).json({
       success: true,
       message: 'Notification sent successfully to customer',
     });
   } catch (error) {
-    // Handle any errors during the operation
     console.error('Error notifyCustomerTiffin', error);
     res.status(500).json({
       success: false,
@@ -573,6 +706,7 @@ const notifyCustomerTiffin = async (req, res) => {
     });
   }
 };
+
 
 
 //testing done working
