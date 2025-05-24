@@ -607,9 +607,9 @@ const notifyCustomerTiffin = async (req, res) => {
     console.log("Customer:", customer);
     console.log("Push Token:", pushToken);
 
-    if (!pushToken) {
-      return res.status(404).json({ success: false, message: 'Push token not found for customer' });
-    }
+    // if (!pushToken) {
+    //   return res.status(404).json({ success: false, message: 'Push token not found for customer' });
+    // }
 
     console.log("3");
 
@@ -636,7 +636,7 @@ const notifyCustomerTiffin = async (req, res) => {
     console.log("5");
 
     // Check if Expo token or FCM token
-    if (pushToken.startsWith('ExponentPushToken')) {
+    if (pushToken && pushToken.startsWith('ExponentPushToken')) {
       // ✅ Expo notification
       if (!Expo.isExpoPushToken(pushToken)) {
         return res.status(400).json({ success: false, message: 'Invalid Expo push token' });
