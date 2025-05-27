@@ -16,6 +16,6 @@ router.post("/tenant/getRazorpayKey",auth, getRazorpayKey);
 
 
 
-router.delete("/deleteUser",auth,tenantMiddleware, deleteGuestUserByEmail);
+router.delete("/deleteUser",tenantMiddleware, deleteGuestUserByEmail);
 
 module.exports = router;

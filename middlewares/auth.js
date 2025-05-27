@@ -32,6 +32,8 @@ exports.auth = async (req, res, next) => {
             req.user = decode;
             // req.tenantId = user.tenantId;
             req.tenantId = decode.tenantId;
+            console.log("Tenant ID: ", req.tenantId);
+            console.log("User ID: ", req.user);  
             
         }
         catch(err) {

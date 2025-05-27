@@ -294,8 +294,8 @@ const getRazorpayKey = async (req, res) => {
 
 const deleteGuestUserByEmail = async (req, res) => {
   try {
+    console.log("deleteGuestUserByEmail middleware invoked");
     const { email } = req.body;
-    const { User } = req.models;
 
     console.log("Deleting guest user by email...", email);
 
@@ -316,6 +316,7 @@ const deleteGuestUserByEmail = async (req, res) => {
 
     // If tenantId exists, delete from User model too
     if (guestUser.tenantId) {
+        const { User } = req.models;
       // You already switched the DB connection in middleware at this point
       const deletedTenantUser = await User.findOneAndDelete({ email: email });
       const cacheKey2 = `deliveryUsers:${guestUser.tenantId}`; // Unique cache key for Redis

@@ -82,7 +82,12 @@ const mongoose = require('mongoose');
 const tenantMiddleware = async (req, res, next) => {
     try {
         const stateName = req.header("stateName");
-
+        console.log(`🔍 Tenant Middleware: State Name - ${stateName}`);
+        if(!stateName) {
+            console.log("❌ State name not provided in headers, skipping tenant middleware.");
+            return next();
+        }
+        
         if (!stateName) {
             return res.status(400).json({
                 success: false,
