@@ -127,7 +127,7 @@ const getTenantsByState = async (req, res) => {
     // 🔹 Check Redis cache first
     const cachedData = await redisClient.get(cacheKey);
     if (cachedData) {
-      console.log("✅ Cache Hit: Returning Cached Data");
+      console.log("✅ Cache Hit: Returning Cached Data getTenantsByState");
       return res.status(200).json({ success: true, data: JSON.parse(cachedData) });
     }
 
@@ -159,8 +159,9 @@ const getTenantsByState = async (req, res) => {
 
 const deleteTenant = async (req, res) => {
   try {
-    const { stateName, tenantId } = req.params;
-
+    console.log("first")
+      const tenantId = new mongoose.Types.ObjectId(req.user.tenantId);
+      const stateName = req.header("stateName");
     if (!stateName || !tenantId) {
       return res.status(400).json({ success: false, message: "State name and tenant ID are required" });
     }
@@ -173,7 +174,7 @@ const deleteTenant = async (req, res) => {
 
     console.log(`🗑️ Attempting to delete tenant (ID: ${tenantId}) from state: ${stateName}`);
 
-    // Find and delete the tenant
+    // // Find and delete the tenant
     const deletedTenant = await Tenant.findOneAndDelete({ stateName, tenantId });
 
     if (!deletedTenant) {
@@ -181,7 +182,7 @@ const deleteTenant = async (req, res) => {
     }
 
     console.log("✅ Tenant deleted successfully:", deletedTenant);
-    res.status(200).json({ success: true, message: "Tenant deleted successfully", data: deletedTenant });
+    res.status(200).json({ success: true, message: "Tenant deleted successfully" });
   } catch (error) {
     console.error("❌ Error deleting tenant:", error);
     res.status(500).json({ success: false, message: "Error deleting tenant" });

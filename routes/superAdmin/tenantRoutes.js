@@ -8,8 +8,8 @@ const {
 } = require("../../controllers/superAdmin/tenantController");
 
 const { verifySuperAdmin } = require("../../middlewares/superadminAuth");
+const { verifyAdmin } = require("../../middlewares/adminAuth");
 const { auth } = require("../../middlewares/auth");
-
 const router = express.Router();
 
 // Create a tenant under a specific state
@@ -22,6 +22,8 @@ router.get("/tenants/:stateName", getTenantsByState);
 // router.put("/tenant/:id", verifySuperAdmin, updateTenant);
 
 // Delete a tenant
-router.delete("/tenant/:stateName/:tenantId", verifySuperAdmin, deleteTenant);
+// router.delete("/tenant/:stateName/:tenantId", verifySuperAdmin, deleteTenant);
+router.delete("/tenant/delete", verifyAdmin,deleteTenant);
+
 
 module.exports = router;

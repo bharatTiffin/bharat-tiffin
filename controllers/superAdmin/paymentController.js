@@ -95,6 +95,13 @@ const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
           return res.status(400).json({ success: false, message: "Missing required payment details" });
         }
     }
+
+    console.log("Now removing the cache for this state!");
+    const cacheKey2 = `tenants:${state}`; // Unique cache key for Redis
+    if(cacheKey2){
+        await redisClient.del(cacheKey2);
+        console.log(`Deleted cache for tenant: ${state}`);
+    }
     
 
     console.log("Got all details!");

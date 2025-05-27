@@ -44,6 +44,8 @@ require("dotenv").config();
 const sendEmail = require("../../utils/sendEmail");
 const Tenants = require("../../models/superAdmin/Tenants"); // Import the GuestUser Mongoose model
 const crypto = require("crypto");
+const redisClient = require("../../config/redisClient")
+
 
 
 // Admin Login
@@ -178,3 +180,4 @@ exports.resetPassword = async (req, res) => {
         res.status(500).json({ success: false, message: "Internal server error" });
     }
 };
+

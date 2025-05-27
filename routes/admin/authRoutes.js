@@ -9,4 +9,5 @@ router.post('/login', loginAdmin);
 router.post("/forgotpassword", forgetPassword)
 router.post("/auth/resetPassword/:token", resetPassword)
 
+
 module.exports = router;

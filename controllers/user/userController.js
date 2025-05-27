@@ -1,4 +1,6 @@
 const mongoose = require("mongoose");
+const GuestUser = require("../../models/superAdmin/GuestUsers");
+const redisClient = require("../../config/redisClient")
 
 const getUserData = async (req, res) => {
     try {
@@ -266,6 +268,78 @@ const getRazorpayKey = async (req, res) => {
 
 
 
+// const deleteGuestUserByEmail = async (req, res) => {
+//   try {
+//       const { email } = req.body; // assume email is sent in request body
+//       console.log("Deleting guest user by email...",email);
+
+//     if (!email) {
+//       return res.status(400).json({ message: "Email is required" });
+//     }
+
+//     const deletedUser = await GuestUser.findOneAndDelete({ email: email });
+
+//     if (!deletedUser) {
+//       return res.status(404).json({ message: "Guest user not found" });
+//     }
+
+//     return res.status(200).json({ message: "Guest user deleted successfully", deletedUser });
+//   } catch (error) {
+//     console.error("Error deleting guest user:", error);
+//     return res.status(500).json({ message: "Internal server error" });
+//   }
+// };
 
 
-module.exports = {getUserData,updateAddress,updateUserLocation,getUserMealPlan,getRazorpayKey};
+
+const deleteGuestUserByEmail = async (req, res) => {
+  try {
+    const { email } = req.body;
+    const { User } = req.models;
+
+    console.log("Deleting guest user by email...", email);
+
+    if (!email) {
+      return res.status(400).json({ message: "Email is required" });
+    }
+
+    // Find guest user first
+    const guestUser = await GuestUser.findOne({ email: email });
+
+    if (!guestUser) {
+      return res.status(404).json({ message: "Guest user not found" });
+    }
+
+    // Delete guest user
+    await GuestUser.findOneAndDelete({ email: email });
+    console.log("Deleted from GuestUser");
+
+    // If tenantId exists, delete from User model too
+    if (guestUser.tenantId) {
+      // You already switched the DB connection in middleware at this point
+      const deletedTenantUser = await User.findOneAndDelete({ email: email });
+      const cacheKey2 = `deliveryUsers:${guestUser.tenantId}`; // Unique cache key for Redis
+        if(cacheKey2){
+            await redisClient.del(cacheKey2);
+            console.log(`Deleted cache for tenant: ${guestUser.tenantId}`);
+        }
+      console.log("Deleted from User collection of tenant");
+
+      if (!deletedTenantUser) {
+        console.warn("User not found in tenant DB");
+      }
+    }
+
+    return res.status(200).json({ message: "Guest user deleted successfully" });
+
+  } catch (error) {
+    console.error("Error deleting guest user:", error);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+
+
+
+
+module.exports = {deleteGuestUserByEmail,getUserData,updateAddress,updateUserLocation,getUserMealPlan,getRazorpayKey};

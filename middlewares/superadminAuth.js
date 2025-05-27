@@ -7,6 +7,7 @@ require("dotenv").config();
 // Super Admin Authentication Middleware
 exports.verifySuperAdmin = async (req, res, next) => {
     try {
+        console.log("Super Admin Auth Middleware Invoked");
         // Extract token from headers
         const token = req.header("Authorization")?.replace("Bearer ", "");
 
@@ -22,7 +23,7 @@ exports.verifySuperAdmin = async (req, res, next) => {
         try {
             const decoded = jwt.verify(token, process.env.JWT_SECRET);
             req.user = decoded;
-            // console.log("req.user:",req.user);
+            console.log("req.user:",req.user);
 
             // Check if user is admin
             if (req.user.role !== "superadmin") {
