@@ -13,3 +13,4 @@ redisClient.connect() // Ensure connection is established
     .catch((err) => console.error("Redis Connection Error:", err));
 
 module.exports = redisClient;
+
