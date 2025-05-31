@@ -7,6 +7,7 @@ require("dotenv").config();
 // Admin Authentication Middleware
 exports.verifyAdmin = async (req, res, next) => {
     try {
+        console.log("Admin auth middleware triggered");
         // Extract token from headers
         const token = req.header("Authorization")?.replace("Bearer ", "");
 

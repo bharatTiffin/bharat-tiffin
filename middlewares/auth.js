@@ -76,7 +76,8 @@ exports.isCustomer = async (req, res, next) => {
 //isInstructor
 exports.isDeliveryBoy = async (req, res, next) => {
     try{
-           if(req.user.role !== "delivery") {
+            console.log("Printing AccountType ", req.user.role);
+           if(req.user.role !== "delivery"  && req.user.role !== "admin") {
                return res.status(401).json({
                    success:false,
                    message:'This is a protected route for deliveryBoy only',

@@ -60,7 +60,7 @@ const getDashboardData = async (req, res) => {
 
         // Get all delivery partners for the tenant
         const deliveryPartners = await User.find({ tenantId, role: "delivery" })
-            .select("name address");
+            .select("name email address");
 
         // Get plan purchased users sorted by expiry date (ascending order)
         const planUsers = await Credit.find({
