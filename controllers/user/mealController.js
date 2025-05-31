@@ -245,6 +245,7 @@ const createNewCreditEntry = async (tenantId, userId, mealPlanId, dbConnection) 
 //testing done working
 const getDeliverUserData = async (req, res) => {
   try {
+      console.log("Hit of getDeliverUserData");
       const userId = req.user.id; // Assuming user ID is available in `req.user`
       console.log("Fetching deliveries with 'Pending' status for userId:", userId);
 
@@ -286,6 +287,7 @@ const getDeliverUserData = async (req, res) => {
           user: {
               name: user.name,
               contact: user.contact,
+              email: user.email,
           }
       });
   } catch (error) {

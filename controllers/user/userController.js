@@ -319,6 +319,15 @@ const deleteGuestUserByEmail = async (req, res) => {
         const { User } = req.models;
       // You already switched the DB connection in middleware at this point
       const deletedTenantUser = await User.findOneAndDelete({ email: email });
+
+      //delete the delivery partners of admin
+      console.log("Deleting cache delivery partners of admin...");
+       const cacheKey = `dashboard:${guestUser.tenantId}`; // Unique key for caching
+       if(cacheKey){
+           await redisClient.del(cacheKey);
+           console.log(`Deleted cache for tenant: ${guestUser.tenantId}`);
+       }
+
       const cacheKey2 = `deliveryUsers:${guestUser.tenantId}`; // Unique cache key for Redis
         if(cacheKey2){
             await redisClient.del(cacheKey2);

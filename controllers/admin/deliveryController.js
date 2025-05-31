@@ -153,7 +153,7 @@ const getTiffinSystemCustomers = async (req, res) => {
         // Step 3: Find credits of customers who have a valid "Tiffin System" meal plan
         const credits = await Credit.find({
             user: { $in: customerIds },
-            mealPlanExpiryDate: { $gte: new Date() }, // Ensure plan is still valid
+            // mealPlanExpiryDate: { $gte: new Date() }, // Ensure plan is still valid
         }).populate({
             path: "mealPlan",
             match: { type: "Tiffin System" }, // Only include meal plans with type 'Tiffin System'

@@ -159,6 +159,8 @@ exports.adminLoginDelivery = async (req, res) => {
     try {
         console.log("Admin Login to Delivery: ", req.body);
         const { email, fcmToken } = req.body;
+        console.log("email:", email);
+        console.log("fcmToken:", fcmToken);
 
         if (!email || !fcmToken) {
             return res.status(400).json({ success: false, message: "User email and fcmToken are required." });
