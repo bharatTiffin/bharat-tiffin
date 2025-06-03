@@ -44,7 +44,7 @@ const getUserData = async (req, res) => {
             .populate({
                 path: "mealPlan",
                 model: MealPlan,
-                select: "name description price credits",
+                select: "name description price credits type",
             })
             .populate({
                 path: "user",
@@ -77,6 +77,7 @@ const getUserData = async (req, res) => {
                           description: creditDetails.mealPlan.description,
                           price: creditDetails.mealPlan.price,
                           planCredits: creditDetails.mealPlan.credits,
+                          type: creditDetails.mealPlan.type,
                       }
                     : null,
                 credits: {
@@ -225,7 +226,7 @@ const getUserMealPlan = async (req, res) => {
             .populate({
                 path: "mealPlan",
                 model: MealPlan,  // Ensure it populates using tenant-specific MealPlan model
-                select: "name description price credits validity"
+                select: "name description price credits validity type"
             });
 
         if (!credit) {
@@ -241,6 +242,7 @@ const getUserMealPlan = async (req, res) => {
             mealPlan: mealPlanDetails || null,
             validity: credit.mealPlanValidity,
             mealPlanExpiryDate: credit.mealPlanExpiryDate,
+            mealPlanType: credit.type,
         });
     } catch (error) {
         console.error("Error fetching user meal plan details:", error);

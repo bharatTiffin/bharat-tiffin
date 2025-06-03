@@ -156,7 +156,7 @@ const getTiffinSystemCustomers = async (req, res) => {
             // mealPlanExpiryDate: { $gte: new Date() }, // Ensure plan is still valid
         }).populate({
             path: "mealPlan",
-            match: { type: "Tiffin System" }, // Only include meal plans with type 'Tiffin System'
+            // match: { type: "Tiffin System" }, // Only include meal plans with type 'Tiffin System'
         });
 
         console.log("credits: ",credits)

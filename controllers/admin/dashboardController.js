@@ -9,7 +9,7 @@ const getDashboardData = async (req, res) => {
         const cachedData = await redisClient.get(cacheKey);
         if (cachedData) {
             console.log("Cache Hit: Returning Cached Data");
-            return res.status(200).json(JSON.parse(cachedData)); // Return cached response
+            // return res.status(200).json(JSON.parse(cachedData)); // Return cached response
         }
 
         console.log("Cache Miss: Fetching from MongoDB");
@@ -70,11 +70,12 @@ const getDashboardData = async (req, res) => {
             .populate("user", "name contact fcmToken")
             .populate("mealPlan", "name")
             .sort({ mealPlanExpiryDate: 1 }) // Sorting by nearest expiry
-            .select("user mealPlan mealPlanExpiryDate createdAt");
+            .select("user mealPlan mealPlanExpiryDate availableCredits  createdAt");
 
         const PlanPurchasedUser = planUsers.map(credit => ({
             name: credit.user.name,
             contact: credit.user.contact,
+            availableCredits: credit.availableCredits,
             Plan: credit.mealPlan?.name  || "--",
             Date: credit?.createdAt.toISOString().split("T")[0],
             Expiry: credit?.mealPlanExpiryDate.toISOString().split("T")[0],

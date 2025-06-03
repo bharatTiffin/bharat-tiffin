@@ -13,7 +13,6 @@ const getAllCustomers = async (req, res) => {
         const cachedData = await redisClient.get(cacheKey);
         if (cachedData) {
             console.log("Cache Hit: Returning Cached Data userCreditDashboard");
-            // return res.status(200).json(JSON.parse(cachedData)); // Return cached response
             return res.status(200).json(JSON.parse(cachedData));
         }
         console.log("Cache Miss: Fetching from MongoDB");
@@ -68,6 +67,7 @@ const getAllCustomers = async (req, res) => {
                     usedCredits: '$creditDetails.usedCredits',
                     mealPlanName: '$mealPlanDetails.name',
                     mealPlanDescription: '$mealPlanDetails.description',
+                    mealPlanType: '$mealPlanDetails.type',
                     mealPlanCredits: '$mealPlanDetails.credits',
                     mealPlanExpiryDate: '$creditDetails.mealPlanExpiryDate',
                 },
@@ -90,4 +90,154 @@ const getAllCustomers = async (req, res) => {
 
 
 
-module.exports = { getAllCustomers };
+// Update credits, validity, and payment price for a user
+
+// const updateCustomerCreditAndPayment = async (req, res) => {
+//   console.log("🔄 Updating customer credit and payment...");
+//   const { Credit, Payment } = req.models;
+//   const { userId, newCredits, newValidity, newPrice, transactionId } = req.body;
+//   const { tenantId } = req.user;
+
+//   console.log("Data received for update:", {
+//     userId,
+//     newCredits,
+//     newValidity,
+//     newPrice,
+//     transactionId,
+//     tenantId
+//   });
+
+//   // Validate userId
+//   if (!mongoose.Types.ObjectId.isValid(userId)) {
+//     return res.status(400).json({ message: "Invalid User ID format" });
+//   }
+
+//   const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
+//   const objectIdUserId = new mongoose.Types.ObjectId(userId);
+
+//   try {
+//     // ✅ Update Credit document for the user
+//     const updatedCredit = await Credit.findOneAndUpdate(
+//       { user: objectIdUserId, tenantId: objectIdTenantId },
+//       {
+//         availableCredits: newCredits,
+//         mealPlanValidity: newValidity,
+//       },
+//       { new: true }
+//     );
+
+//     if (!updatedCredit) {
+//         console.log("❌ Credit record not found for user:", userId);
+//         console.log("Tenant ID:", tenantId);
+//       return res.status(404).json({ message: "Credit record not found for this user" });
+//     }
+
+//     // ✅ Update Payment document for the user
+//     const updatedPayment = await Payment.findOneAndUpdate(
+//       { userId: objectIdUserId, tenantId: objectIdTenantId, transactionId:transactionId},
+//       {
+//         amount: newPrice,
+//       },
+//       { new: true }
+//     );
+
+//     console.log("🔄 Updated Credit:", updatedCredit)
+//     console.log("🔄 Updated Payment:", updatedPayment);
+//     if (!updatedPayment) {
+//         console.log("❌ Payment record not found for user:", userId);
+//         console.log("Tenant ID:", tenantId);
+//       return res.status(404).json({ message: "Payment record not found for this user" });
+//     }
+
+//     return res.status(200).json({
+//       message: "Credit and Payment updated successfully",
+//       credit: updatedCredit,
+//       payment: updatedPayment,
+//     });
+
+//   } catch (error) {
+//     console.error("❌ Error updating credit and payment:", error);
+//     res.status(500).json({ message: "Internal Server Error" });
+//   }
+// };
+
+const updateCustomerCreditAndPayment = async (req, res) => {
+  console.log("🔄 Updating customer credit and payment...");
+  const { Credit, Payment } = req.models;
+  const { paymentId, newCredits, newValidity, newPrice } = req.body;
+  const { tenantId } = req.user;
+
+  console.log("Data received for update:", {
+    paymentId,
+    newCredits,
+    newValidity,
+    newPrice,
+    tenantId
+  });
+
+  // Validate paymentId
+  if (!mongoose.Types.ObjectId.isValid(paymentId)) {
+    console.log("❌ Invalid Payment ID format:", paymentId)
+    return res.status(400).json({ message: "Invalid Payment ID format" });
+  }
+
+  const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
+  const objectIdPaymentId = new mongoose.Types.ObjectId(paymentId);
+
+  console.log("🔍 Received Tenant ID:", tenantId, "Type:", typeof tenantId);
+  try {
+    console.log("fetching payment")
+    // ✅ Fetch Payment document
+    const paymentDoc = await Payment.findOne({
+      _id: objectIdPaymentId,
+      tenantId: objectIdTenantId
+    });
+
+    if (!paymentDoc) {
+      console.log("❌ Payment record not found:", paymentId);
+      return res.status(404).json({ message: "Payment record not found" });
+    }
+
+    const userId = paymentDoc.userId;
+    if (!userId) {
+      console.log("❌ Payment does not have a userId associated:", paymentId);
+      return res.status(400).json({ message: "Payment does not have a userId associated" });
+    }
+
+    // ✅ Update Credit document for the user
+    const updatedCredit = await Credit.findOneAndUpdate(
+      { user: userId, tenantId: objectIdTenantId },
+      {
+        availableCredits: newCredits,
+        mealPlanValidity: newValidity,
+      },
+      { new: true }
+    );
+
+    if (!updatedCredit) {
+      console.log("❌ Credit record not found for user:", userId);
+      return res.status(404).json({ message: "Credit record not found for this user" });
+    }
+
+    // ✅ Update Payment document itself
+    paymentDoc.amount = newPrice;
+    await paymentDoc.save();
+
+    console.log("🔄 Updated Credit:", updatedCredit);
+    console.log("🔄 Updated Payment:", paymentDoc);
+
+    return res.status(200).json({
+      message: "Credit and Payment updated successfully",
+      credit: updatedCredit,
+      payment: paymentDoc,
+    });
+
+  } catch (error) {
+    console.error("❌ Error updating credit and payment:", error);
+    res.status(500).json({ message: "Internal Server Error" });
+  }
+};
+
+
+module.exports = { getAllCustomers, updateCustomerCreditAndPayment };
+

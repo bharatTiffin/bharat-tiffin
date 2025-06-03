@@ -66,6 +66,7 @@ exports.getAllPaymentsMonthly = async (req, res) => {
           name:payment.name,
           contact: payment.contact,
           response: payment.response,
+          userId: payment.userId,
           // user: user
           //   ? { name: user.name, contact: user.contact }
           //   : { name: "Left", contact: "Left" } // Handle case when user has left

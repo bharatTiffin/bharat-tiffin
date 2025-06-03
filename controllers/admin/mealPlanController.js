@@ -32,8 +32,13 @@ const mealPlan = async (req, res) => {
   
 
   try {
-      if (!name || !description || !credits || !price || !validity || !planType) {
-          return res.status(400).json({ message: "All fields are required" });
+      // if (!name || !description || !credits || !price || !validity || !planType) {
+      //   console.log("All fields are required");
+      //     return res.status(400).json({ message: "All fields are required" });
+      // }
+
+      if (!name || !description || credits === undefined || price === undefined || validity === undefined || !planType) {
+        return res.status(400).json({ message: "All fields are required" });
       }
 
       // ✅ Ensure we are using the tenant's database connection
@@ -96,7 +101,7 @@ const mealPlanEdit = async (req, res) => {
   console.log("Deleting the cache of this tenants so that customerr can get the new explore: ",tenantId)
   
   try {
-      if (!name || !description || !credits || !price || !validity || !planType) {
+      if (!name || !description || !credits || !validity || !planType) {
           return res.status(400).json({ message: "All fields are required" });
       }
 

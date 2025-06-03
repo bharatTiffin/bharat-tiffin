@@ -13,7 +13,7 @@ const MealPlanSchema = new mongoose.Schema({
     },
     type: {
         type: String,
-        enum: ['QR','Tiffin System'],
+        enum: ['Custom Plan','Tiffin System'],
         required: true,
     },
     description: {
@@ -32,6 +32,7 @@ const MealPlanSchema = new mongoose.Schema({
     price: {
         type: Number,
         required: true,
+        default: 0, 
     },
     validity: {
         type: Number, // in days

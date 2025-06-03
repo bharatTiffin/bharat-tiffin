@@ -622,7 +622,16 @@ const notifyCustomerTiffin = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Credit record not found for customer' });
     }
 
-    if (credit.availableCredits <= 0) {
+    if (credit.availableCredits <= 1) {
+        const cacheKey = `tiffinSystemCustomers:${tenantId}`; // Unique cache key for Redis
+        if(cacheKey){
+            await redisClient.del(cacheKey);
+            console.log(`Deleted cache for tiffinSystemCustomers as this customer has used all his credits(so that admin will get updated users): ${tenantId}`);
+        }
+    }
+    
+
+    if(credit.availableCredits <= 0) {
       return res.status(400).json({
         success: false,
         message: 'User has insufficient credits to deduct! Contact Owner',

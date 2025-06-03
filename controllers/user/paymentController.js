@@ -421,7 +421,7 @@ exports.verifyPayment = async (req, res) => {
             
           }
 
-    return res.status(201).json({ success: true,newToken:guestToken, message: "Meal plan purchased successfully and Payment verified", user: newUser,userId:newUser._id,payment });
+    return res.status(200).json({ success: true,newToken:guestToken, message: "Meal plan purchased successfully and Payment verified", user: newUser,userId:newUser._id,payment });
     
   } catch (error) {
     console.error("Error verifying payment:", error);
