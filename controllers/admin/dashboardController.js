@@ -9,7 +9,7 @@ const getDashboardData = async (req, res) => {
         const cachedData = await redisClient.get(cacheKey);
         if (cachedData) {
             console.log("Cache Hit: Returning Cached Data");
-            // return res.status(200).json(JSON.parse(cachedData)); // Return cached response
+            return res.status(200).json(JSON.parse(cachedData)); // Return cached response
         }
 
         console.log("Cache Miss: Fetching from MongoDB");
