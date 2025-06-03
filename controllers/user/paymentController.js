@@ -43,9 +43,9 @@ exports.createOrder = async (req, res) => {
 
     // const stateDB = superAdminDB;
     // Basic validation
-    if (!amount || isNaN(amount) || amount <= 0) {
-      return res.status(400).json({ success: false, message: "Invalid amount" });
-    }
+    // if (amount!=undefined || isNaN(amount) || amount < 0) {
+    //   return res.status(400).json({ success: false, message: "Invalid amount" });
+    // }
     if (!mealPlanId || !tenantId) {
       return res.status(400).json({ success: false, message: "Missing required fields" });
     }
