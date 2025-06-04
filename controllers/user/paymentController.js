@@ -381,6 +381,7 @@ exports.verifyPayment = async (req, res) => {
                     body: `Your Payment has been confirmed!`,
                     data: {
                       status: "confirmed",
+                      stateName:stateName,
                       guestToken 
                     },
                   }];
@@ -406,6 +407,7 @@ exports.verifyPayment = async (req, res) => {
               },
               data: {
                 status: "confirmed",
+                stateName:stateName,
                 guestToken
               },
             };
