@@ -49,47 +49,90 @@ const redisClient = require("../../config/redisClient")
 
 
 // Admin Login
-exports.loginAdmin = async (req, res) => {
-    try {
-        console.log("Request Body: ", req.body);
-        const { email, password,fcmToken } = req.body;
+// exports.loginAdmin = async (req, res) => {
+//     try {
+//         console.log("Request Body: ", req.body);
+//         const { email, password,fcmToken } = req.body;
 
-        // Find admin using the ownerEmail
-        const admin = await Admin.findOne({ ownerEmail: email });
+//         // Find admin using the ownerEmail
+//         const admin = await Admin.findOne({ ownerEmail: email });
 
         
-        if(fcmToken){
-            admin.fcmToken = fcmToken; // Update the FCM token in the database
-            await admin.save(); // Save the updated admin document
-            console.log("Admin fcm token saved!");
-        }
+//         if(fcmToken){
+//             admin.fcmToken = fcmToken; // Update the FCM token in the database
+//             await admin.save(); // Save the updated admin document
+//             console.log("Admin fcm token saved!");
+//         }
 
-        if (!admin) {
-            console.log("❌ Admin not found");
-            return res.status(400).json({ message: "Invalid credentials" });
-        }
+//         if (!admin) {
+//             console.log("❌ Admin not found");
+//             return res.status(400).json({ message: "Invalid credentials" });
+//         }
 
-        // Compare password
-        const isMatch = await bcrypt.compare(password, admin.ownerPassword);
-        if (!isMatch) {
-            console.log("❌ Incorrect password");
-            return res.status(400).json({ message: "Invalid credentials" });
-        }
+//         // Compare password
+//         const isMatch = await bcrypt.compare(password, admin.ownerPassword);
+//         if (!isMatch) {
+//             console.log("❌ Incorrect password");
+//             return res.status(400).json({ message: "Invalid credentials" });
+//         }
 
-        // Generate JWT token
-        const token = jwt.sign(
-            { id: admin._id, role: "admin", state: admin.stateName, tenantId: admin.tenantId },
-            process.env.JWT_SECRET,
-            // { expiresIn: "1d" } // Token expires in 1 day
-        );
+//         // Generate JWT token
+//         const token = jwt.sign(
+//             { id: admin._id, role: "admin", state: admin.stateName, tenantId: admin.tenantId },
+//             process.env.JWT_SECRET,
+//             // { expiresIn: "1d" } // Token expires in 1 day
+//         );
 
-        console.log("✅ Admin login successful");
-        return res.status(200).json({ success:true,message: "Login successful", token, admin });
+//         console.log("✅ Admin login successful");
+//         return res.status(200).json({ success:true,message: "Login successful", token, admin });
 
-    } catch (error) {
-        console.error("❌ Internal Server Error:", error);
-        return res.status(500).json({ message: "Internal Server Error", error: error.message });
+//     } catch (error) {
+//         console.error("❌ Internal Server Error:", error);
+//         return res.status(500).json({ message: "Internal Server Error", error: error.message });
+//     }
+// };
+exports.loginAdmin = async (req, res) => {
+  try {
+    console.log("Request Body: ", req.body);
+    const { email, password, fcmToken } = req.body;
+
+    // Find admin using the ownerEmail
+    const admin = await Admin.findOne({ ownerEmail: email });
+
+    if (!admin) {
+      console.log("❌ Admin not found");
+      return res.status(400).json({ message: "Invalid credentials" });
     }
+
+    // Compare password
+    const isMatch = await bcrypt.compare(password, admin.ownerPassword);
+    if (!isMatch) {
+      console.log("❌ Incorrect password");
+      return res.status(400).json({ message: "Invalid credentials" });
+    }
+
+    // Update FCM token only if it's different or not set
+    if (fcmToken && admin.fcmToken !== fcmToken) {
+      admin.fcmToken = fcmToken;
+      await admin.save();
+      console.log("✅ Admin FCM token updated!");
+    } else {
+      console.log("⚠️ No FCM token change needed.");
+    }
+
+    // Generate JWT token
+    const token = jwt.sign(
+      { id: admin._id, role: "admin", state: admin.stateName, tenantId: admin.tenantId },
+      process.env.JWT_SECRET
+    );
+
+    console.log("✅ Admin login successful");
+    return res.status(200).json({ success: true, message: "Login successful", token, admin });
+
+  } catch (error) {
+    console.error("❌ Internal Server Error:", error);
+    return res.status(500).json({ message: "Internal Server Error", error: error.message });
+  }
 };
 
 
@@ -181,3 +224,45 @@ exports.resetPassword = async (req, res) => {
     }
 };
 
+
+
+exports.updateTenantFcmToken = async (req, res) => {
+  try {
+    console.log("🔔 Admin Request to update tenant FCM Token: ", req.body);
+
+    const { email, fcmToken } = req.body;
+
+    if (!email || !fcmToken) {
+      return res.status(400).json({ success: false, message: "Email and FCM Token are required." });
+    }
+
+    // Find the tenant by owner email
+    const tenant = await Tenants.findOne({ ownerEmail: email });
+
+    if (!tenant) {
+      return res.status(404).json({ success: false, message: "Tenant not found!" });
+    }
+
+    console.log("Current tenant.fcmToken:", tenant.fcmToken);
+    console.log("New fcmToken:", fcmToken);
+
+    // If token is the same — nothing to do
+    if (tenant.fcmToken === fcmToken) {
+      return res.status(200).json({ success: true, message: "FCM Token already up-to-date." });
+    }
+
+    console.log("⚠️ FCM Token changed or not set, updating...");
+
+    // Update FCM token
+    tenant.fcmToken = fcmToken;
+    await tenant.save();
+
+    console.log("✅ FCM Token updated successfully for tenant.");
+
+    return res.status(200).json({ success: true, message: "FCM Token updated successfully!" });
+
+  } catch (error) {
+    console.error("❌ Error updating tenant FCM token:", error);
+    return res.status(500).json({ success: false, message: "Failed to update FCM token." });
+  }
+};
