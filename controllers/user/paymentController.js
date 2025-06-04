@@ -23,71 +23,189 @@ require('dotenv').config();
 const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
 
 
+// exports.createOrder = async (req, res) => {
+//   try {
+//     console.log("Create order API hit!");
+//     const { Payment } = req.models;
+
+//     // const { amount, mealPlanId, tenantId,contact,name } = req.body;
+//     const { amount,planDetails,tenantId,name,contact } = req.body;
+//     const {mealPlanId} = planDetails;
+//     const {guestUserId} = req.user;
+
+//     console.log("Data i am receiving in body: ",req.body)
+//     console.log("Data i am receiving in user: ",req.user)
+
+
+//     const cacheKey = `dashboard:${tenantId}`;
+//     await redisClient.del(cacheKey);
+//     console.log("Deleting the cache of this new entering tenant: ",tenantId)
+    
+//     if (!mealPlanId || !tenantId) {
+//       return res.status(400).json({ success: false, message: "Missing required fields" });
+//     }
+
+//     // Get tenant UPI ID
+//     const tenant = await superAdminDB.model("Tenant", Tenant.schema).findOne({ tenantId });
+//     if (!tenant?.razorpayAccountId) {
+//       return res.status(400).json({ success: false, message: "Tenant UPI ID not configured" });
+//     }
+//     console.log("tenant: ",tenant);
+//     console.log("randomUUID(): ",randomUUID())
+
+//     const payment = new Payment({
+//       tenantId, 
+//       guestUserId,
+//       userId:req.user.id || null,
+//       transactionId: randomUUID(),
+//       amount: amount, 
+//       status: "PENDING",
+//       planDetails,
+//       name,
+//       contact
+//     });
+//     await payment.save();
+//     console.log("Order Created Successfully: ",payment);
+    
+//     res.json({
+//       success: true,
+//       message:"Order Created Successfully!",
+//       upi:tenant.razorpayAccountId,
+//       payment
+//     });
+
+//   } catch (error) {
+//     console.error("Payment link creation failed:", error.response?.data || error.message);
+//     res.status(500).json({ 
+//       success: false, 
+//       message: "Payment link creation failed",
+//       error: error.response?.data?.error?.description || "Internal server error"
+//     });
+//   }
+// };
+
+
 exports.createOrder = async (req, res) => {
   try {
     console.log("Create order API hit!");
     const { Payment } = req.models;
 
-    // const { amount, mealPlanId, tenantId,contact,name } = req.body;
-    const { amount,planDetails,tenantId,name,contact } = req.body;
-    const {mealPlanId} = planDetails;
-    const {guestUserId} = req.user;
+    const { amount, planDetails, tenantId, name, contact } = req.body;
+    const { mealPlanId } = planDetails;
+    const { guestUserId } = req.user;
 
-    console.log("Data i am receiving in body: ",req.body)
-    console.log("Data i am receiving in user: ",req.user)
-
+    console.log("Data i am receiving in body: ", req.body)
+    console.log("Data i am receiving in user: ", req.user)
 
     const cacheKey = `dashboard:${tenantId}`;
     await redisClient.del(cacheKey);
-    console.log("Deleting the cache of this new entering tenant: ",tenantId)
+    console.log("Deleting cache for tenant: ", tenantId)
 
-    // const stateDB = superAdminDB;
-    // Basic validation
-    // if (amount!=undefined || isNaN(amount) || amount < 0) {
-    //   return res.status(400).json({ success: false, message: "Invalid amount" });
-    // }
     if (!mealPlanId || !tenantId) {
       return res.status(400).json({ success: false, message: "Missing required fields" });
     }
 
-    // Get tenant UPI ID
+    // Fetch Tenant
     const tenant = await superAdminDB.model("Tenant", Tenant.schema).findOne({ tenantId });
-    if (!tenant?.razorpayAccountId) {
-      return res.status(400).json({ success: false, message: "Tenant UPI ID not configured" });
-    }
-    console.log("tenant: ",tenant);
-    console.log("randomUUID(): ",randomUUID())
 
+    if (!tenant) {
+      return res.status(404).json({ success: false, message: "Tenant not found" });
+    }
+
+    if (!tenant.razorpayAccountId) {
+      return res.status(400).json({ success: false, message: "Tenant Razorpay Account ID not configured" });
+    }
+
+    // Create Payment
     const payment = new Payment({
-      tenantId, 
+      tenantId,
       guestUserId,
-      userId:req.user.id || null,
+      userId: req.user.id || null,
       transactionId: randomUUID(),
-      amount: amount, 
+      amount,
       status: "PENDING",
       planDetails,
       name,
       contact
     });
     await payment.save();
-    console.log("Order Created Successfully: ",payment);
-    
+    console.log("Order Created Successfully: ", payment);
+
+    // ✅ Now send notification to Tenant (if token exists)
+    const pushToken = tenant.fcmToken;
+
+    if (pushToken) {
+      if (pushToken.startsWith('ExponentPushToken')) {
+        // Expo Notification
+        if (!Expo.isExpoPushToken(pushToken)) {
+          console.log("Invalid Expo token for tenant!");
+        } else {
+          console.log("Sending Expo notification to tenant");
+
+          const expoMessage = [{
+            to: pushToken,
+            sound: 'default',
+            title: 'New Tiffin Order',
+            body: `A new order has been placed`,
+            data: {
+              status: "order-created",
+              paymentId: payment._id.toString()
+            },
+          }];
+
+          try {
+            const tickets = await expo.sendPushNotificationsAsync(expoMessage);
+            console.log("Expo notification sent to tenant: ", tickets);
+          } catch (expoError) {
+            console.error("Expo notification error: ", expoError);
+          }
+        }
+
+      } else {
+        // FCM Notification
+        console.log("Sending FCM notification to tenant");
+
+        const message = {
+          token: pushToken,
+          notification: {
+            title: "New Tiffin Order",
+            body: `A new order has been placed`,
+          },
+          data: {
+            status: "order-created",
+            paymentId: payment._id.toString()
+          },
+        };
+
+        try {
+          await admin.messaging().send(message);
+          console.log("FCM notification sent to tenant");
+        } catch (notificationError) {
+          console.error("FCM notification error: ", notificationError);
+        }
+      }
+    } else {
+      console.log("No FCM/Expo token found for this tenant");
+    }
+
+    // Return Success
     res.json({
       success: true,
-      message:"Order Created Successfully!",
-      upi:tenant.razorpayAccountId,
+      message: "Order Created Successfully!",
+      upi: tenant.razorpayAccountId,
       payment
     });
 
   } catch (error) {
     console.error("Payment link creation failed:", error.response?.data || error.message);
-    res.status(500).json({ 
-      success: false, 
+    res.status(500).json({
+      success: false,
       message: "Payment link creation failed",
       error: error.response?.data?.error?.description || "Internal server error"
     });
   }
 };
+
 
 
 exports.verifyPayment = async (req, res) => {
