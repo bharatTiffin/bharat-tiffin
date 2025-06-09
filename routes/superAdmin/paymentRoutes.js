@@ -5,7 +5,8 @@ const {
   createOrder,
   createOrUpdateTenantAndVerifyPayment,
   createOrderMobile,
-  updateTenantAndVerifyPaymentMobile
+  updateTenantAndVerifyPaymentMobile,
+  newAdminAccountCreation
   // getTenantsByState,
 } = require("../../controllers/superAdmin/paymentController");
 
@@ -24,5 +25,8 @@ router.post("/verify-payment", createOrUpdateTenantAndVerifyPayment);
 router.post("/createOrderMobile", auth,createOrderMobile);
 router.post("/verify-payment-mobile",auth, updateTenantAndVerifyPaymentMobile);
 
+
+//Phone Admin creation
+router.post("/new-admin-account-creation", newAdminAccountCreation);
 
 module.exports = router;
