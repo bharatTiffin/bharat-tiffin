@@ -267,7 +267,7 @@ const attandanceRoutes = require("./routes/admin/attandanceRoutes")
 const todayMealRoutes = require("./routes/admin/todayMealRoutes")
 const dashboardRoutes = require("./routes/admin/dashboardRoutes")
 const paymentRoutes = require("./routes/admin/paymentRoutes")
-
+const imageRoutes = require("./routes/admin/imageRoutes")
 
 //Admin Routes
 app.use('/api/admin', adminauthRoutes);  // Admin Authentication (Register & Login)
@@ -279,6 +279,7 @@ app.use('/api/admin', attandanceRoutes);  // Admin Employee Attandance
 app.use('/api/admin', todayMealRoutes);  // Admin Todays Meal
 app.use('/api/admin', dashboardRoutes);  // Admin Dashboard Data
 app.use('/api/admin', paymentRoutes);  // Admin Dashboard Data
+app.use('/api/admin', imageRoutes);  // Admin imageRoutes
 
 // -----------------------------------------------------------------------
 
@@ -292,6 +293,7 @@ const userdeliveryRoute = require('./routes/user/deliveryRoutes');
 const userDataRoutes = require('./routes/user/userDataRoutes');
 const userPaymentRoute = require('./routes/user/paymentRoutes');
 const userMailRoute = require('./routes/user/emailRoute');
+const tenantAnalyticsRoutes = require("./routes/user/tenantAnalyticsRoutes")
 
 
 //User Routes
@@ -301,6 +303,7 @@ app.use('/api/user', userMealPurchaseRoutes);  // MealPlanPurchase
 app.use('/api/user', userdeliveryRoute);  // Deliveiresget
 app.use('/api/user', userMailRoute);  // Send Mail
 app.use('/api/user/payment', userPaymentRoute);  // Payment
+app.use('/api/analytics', tenantAnalyticsRoutes);  // analytics
 
 // -----------------------------------------------------------------------
 

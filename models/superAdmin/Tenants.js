@@ -89,6 +89,42 @@ const TenantSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    // imageUrl: {
+    //   type: [String],
+    //   default: []
+    // },
+
+    imageUrl: [
+    {
+      url: {
+        type: String,
+        required: true
+      },
+      public_id: {
+        type: String,
+        required: true
+      }
+    }
+  ],
+  
+  views: {
+    publicViews: { type: Number, default: 0 },
+  
+    userViews: [
+      {
+        userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", unique: true },
+        createdAt: { type: Date, default: Date.now },
+      }
+    ],
+  
+    calls: [
+      {
+        userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", unique: true },
+        createdAt: { type: Date, default: Date.now },
+      }
+    ],
+  },
+
     // upiId: {
     //   type: String, // If the tenant prefers UPI instead of a bank account
     // },

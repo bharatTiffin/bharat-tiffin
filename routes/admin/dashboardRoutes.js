@@ -8,5 +8,4 @@ router.get("/main/DashboardData",verifyAdmin,tenantMiddleware,getDashboardData)
 
 
 
-
 module.exports = router;

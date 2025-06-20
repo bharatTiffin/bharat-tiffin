@@ -6,6 +6,9 @@ require("dotenv").config();
 exports.auth = async (req, res, next) => {
     try{
         console.log("HI")
+        console.log(
+            "Authenticating..."
+        )
         //extract token
         const token =  req.header("Authorization").replace("Bearer ", "");
         // console.log("Token: ",token);

@@ -39,6 +39,7 @@ exports.loginSuperAdmin = async (req, res) => {
         const admin = await SuperAdmin.findOne({ email });
 
         if (!admin) {
+            console.log("nhi mila")
             return res.status(400).json({ message: "Invalid credentials" });
         }
 
