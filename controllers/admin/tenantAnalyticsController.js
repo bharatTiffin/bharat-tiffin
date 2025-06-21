@@ -15,7 +15,7 @@ const guestView = asyncHandler(async (req, res) => {
 
 const userView = asyncHandler(async (req, res) => {
   const { tenantId } = req.params;
-  const userId = req.user.id;
+  const userId = req.user.guestUserId;
   console.log("userId: ", userId);
   console.log("tenantId: ", tenantId);
 
@@ -62,7 +62,7 @@ const userView = asyncHandler(async (req, res) => {
 
 const userCall = asyncHandler(async (req, res) => {
   const { tenantId } = req.params;
-  const userId = req.user.id;
+  const userId = req.user.guestUserId;
   console.log("userId: ", userId);
   console.log("tenantId: ", tenantId);
 

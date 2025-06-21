@@ -58,9 +58,7 @@ cloudinary.config({
 
 const uploadMultiple = asyncHandler(async (req, res, next) => {
   try {
-
     const stateName = req.header("stateName");
-
     console.log("Now removing the cache for this state!");
     const cacheKey2 = `tenants:${stateName}`; // Unique cache key for Redis
     if(cacheKey2){
