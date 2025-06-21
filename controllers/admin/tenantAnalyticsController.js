@@ -1,7 +1,7 @@
 const Tenant = require("../../models/superAdmin/Tenants");
 const asyncHandler = require("express-async-handler");
 const { connectToStateDB } = require("../../config/database")
-const UserSchema = require("../../models/stateSpecific/User");
+const GuestUserSchema = require("../../models/superAdmin/GuestUsers");
 // 📌 Guest view count increment
 const guestView = asyncHandler(async (req, res) => {
   const { tenantId } = req.params;
@@ -147,7 +147,7 @@ const getAnalytics = asyncHandler(async (req, res) => {
 
   // 📌 Connect to correct state DB for User
   const stateConnection = await connectToStateDB(stateName || "Chandigarh");
-  const User = stateConnection.model("User", UserSchema);
+  const User = stateConnection.model("GuestUser", GuestUserSchema);
 
   const tenant = await Tenant.findById(tenantId).lean();
   if (!tenant) {
