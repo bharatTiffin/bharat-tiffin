@@ -1,7 +1,10 @@
 const Tenant = require("../../models/superAdmin/Tenants");
 const asyncHandler = require("express-async-handler");
 const { connectToStateDB } = require("../../config/database")
-const GuestUserSchema = require("../../models/superAdmin/GuestUsers");
+// const GuestUserSchema = require("../../models/superAdmin/GuestUsers");
+const GuestUserModel = require("../../models/superAdmin/GuestUsers");
+const mongoose = require("mongoose");
+
 // 📌 Guest view count increment
 const guestView = asyncHandler(async (req, res) => {
   const { tenantId } = req.params;
@@ -106,6 +109,104 @@ const userCall = asyncHandler(async (req, res) => {
 
 
 
+// // 📌 Utility function to get date ranges
+// const getDateRange = (filter) => {
+//   const now = new Date();
+//   let start, end;
+
+//   switch (filter) {
+//     case "today":
+//       start = new Date(now.setHours(0, 0, 0, 0));
+//       end = new Date();
+//       break;
+//     case "yesterday":
+//       start = new Date(now.setDate(now.getDate() - 1));
+//       start.setHours(0, 0, 0, 0);
+//       end = new Date(start);
+//       end.setHours(23, 59, 59, 999);
+//       break;
+//     case "week":
+//       const day = now.getDay();
+//       start = new Date(now.setDate(now.getDate() - day));
+//       start.setHours(0, 0, 0, 0);
+//       end = new Date();
+//       break;
+//     case "month":
+//       start = new Date(now.getFullYear(), now.getMonth(), 1);
+//       end = new Date();
+//       break;
+//     default:
+//       start = null;
+//       end = null;
+//   }
+
+//   return { start, end };
+// };
+
+
+// const getAnalytics = asyncHandler(async (req, res) => {
+//   const { tenantId } = req.params;
+//   const { filter, stateName } = req.query;
+
+//   console.log("tenantId: ",tenantId);
+//   console.log("filter: ",filter);
+//   console.log("stateName: ",stateName);
+//   const User = GuestUserModel;
+//   const stateConnection = await connectToStateDB(stateName || "Chandigarh");
+
+//   const tenant = await Tenant.findById(tenantId).lean();
+//   if (!tenant) {
+//     return res.status(404).json({ success: false, message: "Tenant not found" });
+//   }
+
+//   const { start, end } = getDateRange(filter);
+
+//   // 📌 Count guest public views
+//   const publicViews = tenant.views.publicViews;
+
+//   // 📌 Filter user views and calls
+//   const userViews = start
+//     ? tenant.views.userViews.filter(v => new Date(v.createdAt) >= start && new Date(v.createdAt) <= end)
+//     : tenant.views.userViews;
+
+//   const calls = start
+//     ? tenant.views.calls.filter(c => new Date(c.createdAt) >= start && new Date(c.createdAt) <= end)
+//     : tenant.views.calls;
+
+//   // 📌 Fetch user details from correct state DB
+//   const userViewIds = userViews.map(v => v.userId);
+//   const callUserIds = calls.map(c => c.userId);
+
+//   // const usersInViews = await User.find({ _id: { $in: userViewIds } }, "name email contact").lean();
+//   // const usersInCalls = await User.find({ _id: { $in: callUserIds } }, "name email contact").lean();
+//   const usersInViews = await User.find({ _id: { $in: userViewIds } }, "name email contact").lean();
+// const usersInCalls = await User.find({ _id: { $in: callUserIds } }, "name email contact").lean();
+
+
+//   // 📌 Attach user info back if needed
+//   const userViewsDetailed = userViews.map(view => ({
+//     ...view,
+//     user: usersInViews.find(u => u._id.toString() === view.userId.toString())
+//   }));
+
+//   const callsDetailed = calls.map(call => ({
+//     ...call,
+//     user: usersInCalls.find(u => u._id.toString() === call.userId.toString())
+//   }));
+
+//   res.status(200).json({
+//     success: true,
+//     data: {
+//       publicViews,
+//       userViewsCount: userViews.length,
+//       callsCount: calls.length,
+//       userViews: userViewsDetailed,
+//       calls: callsDetailed,
+//     }
+//   });
+// });
+
+
 // 📌 Utility function to get date ranges
 const getDateRange = (filter) => {
   const now = new Date();
@@ -140,14 +241,12 @@ const getDateRange = (filter) => {
   return { start, end };
 };
 
-
 const getAnalytics = asyncHandler(async (req, res) => {
   const { tenantId } = req.params;
-  const { filter, stateName } = req.query;
+  const { filter } = req.query;
 
-  // 📌 Connect to correct state DB for User
-  const stateConnection = await connectToStateDB(stateName || "Chandigarh");
-  const User = stateConnection.model("GuestUser", GuestUserSchema);
+  console.log("tenantId: ", tenantId);
+  console.log("filter: ", filter);
 
   const tenant = await Tenant.findById(tenantId).lean();
   if (!tenant) {
@@ -156,10 +255,10 @@ const getAnalytics = asyncHandler(async (req, res) => {
 
   const { start, end } = getDateRange(filter);
 
-  // 📌 Count guest public views
+  // 📌 Get publicViews count
   const publicViews = tenant.views.publicViews;
 
-  // 📌 Filter user views and calls
+  // 📌 Filter userViews and calls by date range
   const userViews = start
     ? tenant.views.userViews.filter(v => new Date(v.createdAt) >= start && new Date(v.createdAt) <= end)
     : tenant.views.userViews;
@@ -168,24 +267,25 @@ const getAnalytics = asyncHandler(async (req, res) => {
     ? tenant.views.calls.filter(c => new Date(c.createdAt) >= start && new Date(c.createdAt) <= end)
     : tenant.views.calls;
 
-  // 📌 Fetch user details from correct state DB
+  // 📌 Fetch corresponding GuestUsers by _id (not userId field — it's the Mongo ObjectId)
   const userViewIds = userViews.map(v => v.userId);
   const callUserIds = calls.map(c => c.userId);
 
-  const usersInViews = await User.find({ _id: { $in: userViewIds } }, "name email contact").lean();
-  const usersInCalls = await User.find({ _id: { $in: callUserIds } }, "name email contact").lean();
+  const usersInViews = await GuestUserModel.find({ _id: { $in: userViewIds } }, "name email contact").lean();
+  const usersInCalls = await GuestUserModel.find({ _id: { $in: callUserIds } }, "name email contact").lean();
 
-  // 📌 Attach user info back if needed
+  // 📌 Attach user info back to each view and call
   const userViewsDetailed = userViews.map(view => ({
     ...view,
-    user: usersInViews.find(u => u._id.toString() === view.userId.toString())
+    user: usersInViews.find(u => u._id.toString() === view.userId.toString()) || null
   }));
 
   const callsDetailed = calls.map(call => ({
     ...call,
-    user: usersInCalls.find(u => u._id.toString() === call.userId.toString())
+    user: usersInCalls.find(u => u._id.toString() === call.userId.toString()) || null
   }));
 
+  // 📌 Send final response
   res.status(200).json({
     success: true,
     data: {
@@ -197,6 +297,7 @@ const getAnalytics = asyncHandler(async (req, res) => {
     }
   });
 });
+
 
 module.exports = {
   guestView,
