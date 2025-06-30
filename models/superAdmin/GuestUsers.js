@@ -61,6 +61,10 @@ const GuestUserSchema = new mongoose.Schema({
     mealPreferences: { type: String },
     resetPasswordToken: String,
     resetPasswordExpire: Date,
+    adminGeneratedId:{
+        type:Boolean,
+        default:false
+    },
     // fcmToken: { type: String },
     createdAt: { type: Date, default: Date.now },
 });

@@ -187,6 +187,10 @@ const updateCustomerCreditAndPayment = async (req, res) => {
   console.log("🔍 Received Tenant ID:", tenantId, "Type:", typeof tenantId);
   try {
     console.log("fetching payment")
+    console.log("objectIdPaymentId: ",objectIdPaymentId);
+    console.log("objectIdTenantId: ",objectIdTenantId);
+    const allDocs = await Payment.find();
+    console.log("allDocs: ",allDocs);
     // ✅ Fetch Payment document
     const paymentDoc = await Payment.findOne({
       _id: objectIdPaymentId,

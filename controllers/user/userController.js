@@ -324,6 +324,11 @@ const deleteGuestUserByEmail = async (req, res) => {
 
       //delete the delivery partners of admin
       console.log("Deleting cache delivery partners of admin...");
+        const cacheKey0 = `userCreditDashboard:${guestUser.tenantId}`; // Unique key for caching
+        if(cacheKey0){
+           await redisClient.del(cacheKey0);
+           console.log(`Deleted cache for tenant: ${guestUser.tenantId}`);
+        }
        const cacheKey = `dashboard:${guestUser.tenantId}`; // Unique key for caching
        if(cacheKey){
            await redisClient.del(cacheKey);

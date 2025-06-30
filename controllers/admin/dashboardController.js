@@ -1,5 +1,10 @@
 const mongoose = require("mongoose");
 const redisClient = require("../../config/redisClient")
+const admin = require('../../index');
+const CreditSchema = require("../../models/stateSpecific/Credit");
+const { Expo } = require('expo-server-sdk');
+require('dotenv').config();
+const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
 
 const getDashboardData = async (req, res) => {
     try {
@@ -80,6 +85,7 @@ const getDashboardData = async (req, res) => {
             Date: credit?.createdAt.toISOString().split("T")[0],
             Expiry: credit?.mealPlanExpiryDate.toISOString().split("T")[0],
             fcmtoken: credit.user.fcmToken,
+            _id: credit._id
         }));
 
 
@@ -187,4 +193,179 @@ const getDashboardData = async (req, res) => {
     }
 };
 
-module.exports = {getDashboardData};
+// const deductCredit = async(req,res)=>{
+//     const {fcmtoken,id} = req.body;
+//     //check if it is not empty the id (fcm can by empty)
+
+
+//     //find the document
+
+
+//     //check if the document exist 
+
+
+//     //check if the credit is >0  as then only i can deduct the credit 
+
+
+//     //deduct one credit
+
+
+//     //check if fcm exist if it exist the send notifiction to user that Admin has deducted the credit
+
+    
+//     //return success
+// }
+
+
+// const deductCredit = async (req, res) => {
+//   try {
+//     const { fcmtoken, id } = req.body;
+
+//     // 1️⃣ Check if id is provided
+//     if (!id) {
+//       return res.status(400).json({ success: false, message: 'User id is required' });
+//     }
+
+//     // 2️⃣ Find the credit document by user id
+//     const creditDoc = await Credit.findOne({ user: id });
+
+//     // 3️⃣ Check if document exists
+//     if (!creditDoc) {
+//       return res.status(404).json({ success: false, message: 'Credit document not found' });
+//     }
+
+//     // 4️⃣ Check if availableCredits > 0
+//     if (creditDoc.availableCredits <= 0) {
+//       return res.status(400).json({ success: false, message: 'No credits available to deduct' });
+//     }
+
+//     // 5️⃣ Deduct one credit and increment usedCredits
+//     creditDoc.availableCredits -= 1;
+//     creditDoc.usedCredits += 1;
+//     await creditDoc.save();
+
+//     // 6️⃣ If fcmtoken exists, send FCM notification
+//     if (fcmtoken) {
+//       const message = {
+//         token: fcmtoken,
+//         notification: {
+//           title: 'Credit Update',
+//           body: 'Admin has deducted 1 credit from your account.',
+//         },
+//       };
+
+//       await admin.messaging().send(message);
+//     }
+
+//     // 7️⃣ Return success
+//     return res.status(200).json({
+//       success: true,
+//       message: 'Credit deducted successfully',
+//       data: {
+//         availableCredits: creditDoc.availableCredits,
+//         usedCredits: creditDoc.usedCredits,
+//       },
+//     });
+
+//   } catch (error) {
+//     console.error('Error deducting credit:', error);
+//     return res.status(500).json({ success: false, message: 'Server error' });
+//   }
+// };
+
+
+
+const deductCredit = async (req, res) => {
+  try {
+    const { fcmtoken, id } = req.body;
+    // const { Credit } = req.models;
+    console.log("Deduct CREDIT gOT HIT!!")
+
+    const Credit = req.dbConnection.model("Credit", CreditSchema);
+
+    
+    if (!id) {
+      return res.status(400).json({ success: false, message: 'User id is required' });
+    }
+
+    const cacheKey = `dashboard:${req.user.tenantId}`; // Unique key for caching
+    if(cacheKey){
+        await redisClient.del(cacheKey);
+        console.log(`Deleted cache for tenant: ${req.user.tenantId}`);
+    }
+    
+    const validId = new mongoose.Types.ObjectId(id);
+    const creditDoc = await Credit.findOne(validId);
+
+    if (!creditDoc) {
+      return res.status(404).json({ success: false, message: 'Credit document not found' });
+    }
+
+    if (creditDoc.availableCredits <= 0) {
+      return res.status(400).json({ success: false, message: 'No credits available to deduct' });
+    }
+
+    creditDoc.availableCredits -= 1;
+    creditDoc.usedCredits += 1;
+    await creditDoc.save();
+
+    if (fcmtoken) {
+      // If it's an Expo push token
+      if (Expo.isExpoPushToken(fcmtoken)) {
+        console.log("Expo push token is valid, sending notification...");
+
+        const expoMessage = [{
+          to: fcmtoken,
+          sound: 'default',
+          title: 'Credit Update',
+          body: `Admin has deducted 1 credit from your account.`,
+          data: { type: 'credit_deduction' },
+        }];
+
+        try {
+          const tickets = await expo.sendPushNotificationsAsync(expoMessage);
+          console.log("Expo notification sent:", tickets);
+        } catch (expoError) {
+          console.error("Expo notification error:", expoError);
+        }
+
+      } else {
+        // Regular FCM notification
+        console.log("Sending FCM notification...");
+        const message = {
+          token: fcmtoken,
+          notification: {
+            title: "Credit Update",
+            body: "Admin has deducted 1 credit from your account.",
+          },
+          data: {
+            type: "credit_deduction"
+          },
+        };
+
+        try {
+          const response = await admin.messaging().send(message);
+          console.log("FCM notification sent:", response);
+        } catch (fcmError) {
+          console.error("FCM notification error:", fcmError);
+        }
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Credit deducted successfully',
+      data: {
+        availableCredits: creditDoc.availableCredits,
+        usedCredits: creditDoc.usedCredits,
+      },
+    });
+
+  } catch (error) {
+    console.error('Error deducting credit:', error);
+    return res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
+
+module.exports = {getDashboardData,deductCredit};

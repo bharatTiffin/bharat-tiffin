@@ -24,6 +24,7 @@ exports.signup = async (req, res) => {
             address,
             mealPreferences,
             fcmToken,
+            adminGeneratedId
         } = req.body;
 
         if (!email || !password || !confirmPassword || !role) {
@@ -62,6 +63,7 @@ exports.signup = async (req, res) => {
             fcmToken,
             contact: role !== "admin" ? contact || null : undefined,
             mealPreferences: role !== "admin" ? mealPreferences || null : undefined,
+            adminGeneratedId
         });
 
         // Save the user to the database
@@ -70,6 +72,7 @@ exports.signup = async (req, res) => {
         return res.status(200).json({
             success: true,
             message: "User registered successfully as a guest.",
+            guestUserId:newGuestUser._id
         });
 
     } catch (error) {
