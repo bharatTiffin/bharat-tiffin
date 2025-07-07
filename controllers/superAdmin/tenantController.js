@@ -133,10 +133,10 @@ const getTenantsByState = async (req, res) => {
 
     console.log(`📍 Cache Miss: Fetching tenants for state: ${stateName}`);
 
-    // 🔹 Fetch tenants but exclude sensitive fields
-    const tenants = await Tenant.find({ stateName }).select(
-      "-bankDetails -ownerPassword -resetPasswordToken -resetPasswordExpire"
-    );
+    // 🔹 Fetch tenants but exclude sensitive fields, sorted by latest created first
+    const tenants = await Tenant.find({ stateName })
+      .select("-bankDetails -ownerPassword -resetPasswordToken -resetPasswordExpire")
+      .sort({ createdAt: -1 });
 
     if (tenants.length === 0) {
       return res.status(404).json({ success: false, message: "No tenants found for this state" });
