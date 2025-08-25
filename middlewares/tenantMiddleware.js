@@ -9,7 +9,7 @@ const EmployeeSchema = require("../models/stateSpecific/Employee");
 const mealSchema =require("../models/stateSpecific/Meal")
 const MealOptOutSchema =require("../models/stateSpecific/MealOptOut")
 const PaymentSchema = require("../models/stateSpecific/Payment")
-const mealPrefSchema = require("../models/stateSpecific/mealPref");
+const mealPrefSchema = require("../models/stateSpecific/MealPref");
 
 const mongoose = require('mongoose');
 
