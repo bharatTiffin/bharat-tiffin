@@ -189,8 +189,6 @@ const updateCustomerCreditAndPayment = async (req, res) => {
     console.log("fetching payment")
     console.log("objectIdPaymentId: ",objectIdPaymentId);
     console.log("objectIdTenantId: ",objectIdTenantId);
-    const allDocs = await Payment.find();
-    console.log("allDocs: ",allDocs);
     // ✅ Fetch Payment document
     const paymentDoc = await Payment.findOne({
       _id: objectIdPaymentId,
@@ -227,6 +225,7 @@ const updateCustomerCreditAndPayment = async (req, res) => {
     paymentDoc.amount = newPrice;
     await paymentDoc.save();
 
+    console.log("Everything is safe till now!");
     console.log("🔄 Updated Credit:", updatedCredit);
     console.log("🔄 Updated Payment:", paymentDoc);
 

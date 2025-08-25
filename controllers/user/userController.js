@@ -1,6 +1,11 @@
 const mongoose = require("mongoose");
 const GuestUser = require("../../models/superAdmin/GuestUsers");
 const redisClient = require("../../config/redisClient")
+const admin = require('../../index');
+const { Expo } = require('expo-server-sdk');
+require('dotenv').config();
+const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
+const {connectToStateDB} = require("../../config/database");
 
 const getUserData = async (req, res) => {
     try {
@@ -357,6 +362,208 @@ const deleteGuestUserByEmail = async (req, res) => {
 
 
 
+// Function to send notification to admin
+const sendNotificationToAdmin = async (tenantData, userDetails, mealPref) => {
+    const { fcmToken, tenantName } = tenantData;
+    
+    const messageTitle = "New Meal Preference Order";
+    const messageBody = `${userDetails.name || 'A user'} has placed a new meal preference order`;
+    
+    if (fcmToken) {
+        if (fcmToken.startsWith('ExponentPushToken')) {
+            // Expo push notification
+            if (!Expo.isExpoPushToken(fcmToken)) {
+                console.warn(`Invalid Expo push token for tenant ${tenantName}`);
+            } else {
+                const expoMessage = [{
+                    to: fcmToken,
+                    sound: 'default',
+                    title: messageTitle,
+                    body: messageBody,
+                    data: { 
+                        userId: userDetails.userId?.toString(),
+                        tenantId: tenantData.tenantId?.toString(),
+                        mealPref: JSON.stringify(mealPref),
+                        type: 'meal_preference_order'
+                    }
+                }];
+                
+                try {
+                    const tickets = await expo.sendPushNotificationsAsync(expoMessage);
+                    console.log("Expo notification sent to admin:", tickets);
+                } catch (expoError) {
+                    console.error("Expo notification error:", expoError);
+                }
+            }
+        } else {
+            // FCM push notification
+            const fcmMessage = {
+                notification: {
+                    title: messageTitle,
+                    body: messageBody
+                },
+                data: { 
+                    userId: userDetails.userId?.toString(),
+                    tenantId: tenantData.tenantId?.toString(),
+                    mealPref: JSON.stringify(mealPref),
+                    type: 'meal_preference_order'
+                },
+                token: fcmToken
+            };
+            
+            try {
+                const fcmResponse = await admin.messaging().send(fcmMessage);
+                console.log("FCM notification sent to admin:", fcmResponse);
+            } catch (fcmError) {
+                console.error("FCM notification error:", fcmError);
+            }
+        }
+    } else {
+        console.warn(`Tenant ${tenantName} does not have a push token.`);
+    }
+};
 
 
-module.exports = {deleteGuestUserByEmail,getUserData,updateAddress,updateUserLocation,getUserMealPlan,getRazorpayKey};
+
+// const createMealPref= async (req, res) => {
+//     try {
+//         console.log("createMealPref middleware invoked");
+//         const { MealPref } = req.models; // Dynamically fetch MealPref model from req.models
+//         const userId = req.user.id;
+//         const tenantId = req.tenantId;
+//         const { mealPref } = req.body;
+//         console.log("User ID:", userId, "| Tenant ID:", tenantId, "| Meal Preferences:", mealPref);
+
+//         if (!userId || !tenantId || !mealPref) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: "User ID, Tenant ID, and meal preferences are required.",
+//             });
+//         }
+
+//         if (!mongoose.Types.ObjectId.isValid(userId) || !mongoose.Types.ObjectId.isValid(tenantId)) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: "Invalid User ID or Tenant ID.",
+//             });
+//         }
+
+//         const userIdObject = new mongoose.Types.ObjectId(userId);
+//         const tenantIdObject = new mongoose.Types.ObjectId(tenantId);
+
+//         // Create or update the meal preferences for the user
+//         const mealPrefData = await MealPref.findOneAndUpdate(
+//             { userId: userIdObject, tenantId: tenantIdObject },
+//             { mealPref },
+//             { new: true, upsert: true, runValidators: true }
+//         );
+
+//         return res.status(200).json({
+//             success: true,
+//             message: "Meal preferences updated successfully.",
+//             data: mealPrefData,
+//         });
+//     } catch (error) {
+//         console.error("Error updating meal preferences:", error);
+//         return res.status(500).json({
+//             success: false,
+//             message: "An error occurred while updating meal preferences. Please try again.",
+//         });
+//     }
+// }
+
+
+
+const createMealPref = async (req, res) => {
+    try {
+        console.log("createMealPref middleware invoked");
+        const { MealPref } = req.models;
+        const userId = req.user.id;
+        const tenantId = req.tenantId;
+        const { mealPref } = req.body;
+        console.log("User ID:", userId, "| Tenant ID:", tenantId, "| Meal Preferences:", mealPref);
+
+        if (!userId || !tenantId || !mealPref) {
+            return res.status(400).json({
+                success: false,
+                message: "User ID, Tenant ID, and meal preferences are required.",
+            });
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(userId) || !mongoose.Types.ObjectId.isValid(tenantId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid User ID or Tenant ID.",
+            });
+        }
+
+        const userIdObject = new mongoose.Types.ObjectId(userId);
+        const tenantIdObject = new mongoose.Types.ObjectId(tenantId);
+
+        // Create or update the meal preferences for the user
+        const mealPrefData = await MealPref.findOneAndUpdate(
+            { userId: userIdObject, tenantId: tenantIdObject },
+            { mealPref },
+            { new: true, upsert: true, runValidators: true }
+        );
+
+        // Connect to main DB and send notification to admin
+        let mainConnection = null;
+        try {
+            const mainDbURI = `${process.env.BASE_MONGO_URI}superadmin-db`;
+            mainConnection = mongoose.createConnection(mainDbURI);
+            
+            await new Promise((resolve, reject) => {
+                mainConnection.once("open", resolve);
+                mainConnection.on("error", reject);
+            });
+            
+            // Create tenant model for main DB
+            const tenantSchema = new mongoose.Schema({}, { strict: false });
+            const TenantModel = mainConnection.model('tenants', tenantSchema);
+            
+            // Find tenant details
+            const tenantData = await TenantModel.findOne({ tenantId: tenantIdObject });
+            
+            if (tenantData && tenantData.fcmToken) {
+                console.log("Sending notification to tenant:", tenantData.tenantName);
+                
+                const userDetails = {
+                    userId: userIdObject,
+                    name: req.user.name || req.user.username || 'User'
+                };
+                
+                // Send notification to admin
+                await sendNotificationToAdmin(tenantData, userDetails, mealPref);
+            } else {
+                console.warn("Tenant not found or no FCM token available for tenantId:", tenantId);
+            }
+            
+        } catch (notificationError) {
+            console.error("Error sending notification to admin:", notificationError);
+            // Don't fail the main operation if notification fails
+        } finally {
+            // Always close the connection, even if there's an error
+            if (mainConnection) {
+                await mainConnection.close();
+                console.log("Main DB connection closed");
+            }
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Meal preferences updated successfully.",
+            data: mealPrefData,
+        });
+    } catch (error) {
+        console.error("Error updating meal preferences:", error);
+        return res.status(500).json({
+            success: false,
+            message: "An error occurred while updating meal preferences. Please try again.",
+        });
+    }
+};
+
+
+
+module.exports = {deleteGuestUserByEmail,getUserData,updateAddress,updateUserLocation,getUserMealPlan,getRazorpayKey,createMealPref};
