@@ -229,6 +229,28 @@ const deleteMeal = async (req, res) => {
 };
 
 // Get all meals for a tenant  --testing left
+// const getAllMeal = async (req, res) => {
+//   try {
+//     const { Meal } = req.models;
+//     let { tenantId } = req.user;
+//     console.log("geting all meal")
+
+//     if (!mongoose.Types.ObjectId.isValid(tenantId)) {
+//       return res.status(400).json({ message: "Invalid Tenant ID format" });
+//     }
+//     const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
+//     console.log("objectIdTenantId: ",objectIdTenantId);
+
+
+//     const meals = await Meal.find({ tenantId: objectIdTenantId });
+//     console.log("meals: ",meals);
+
+//     res.status(200).json(meals);
+//   } catch (error) {
+//     console.error("Error fetching meals:", error);
+//     res.status(500).json({ message: "Failed to fetch meals" });
+//   }
+// };
 const getAllMeal = async (req, res) => {
   try {
     const { Meal } = req.models;
@@ -238,18 +260,24 @@ const getAllMeal = async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(tenantId)) {
       return res.status(400).json({ message: "Invalid Tenant ID format" });
     }
+
     const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
-    console.log("objectIdTenantId: ",objectIdTenantId);
 
-
+    // Fetch meals
     const meals = await Meal.find({ tenantId: objectIdTenantId });
-    console.log("meals: ",meals);
 
-    res.status(200).json(meals);
+    // Format meals as "ItemName (MealType)"
+    const formattedMeals = meals.map(meal => ({
+      ...meal.toObject(),
+      displayName: `${meal.itemName} (${meal.mealType})`
+    }));
+
+    res.status(200).json(formattedMeals);
   } catch (error) {
     console.error("Error fetching meals:", error);
     res.status(500).json({ message: "Failed to fetch meals" });
   }
 };
+
 
 module.exports = { getAllMeal, createMeal, deleteMeal };

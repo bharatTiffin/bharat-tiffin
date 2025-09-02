@@ -362,7 +362,7 @@ const getAllUsersWithMealPref = async (req, res) => {
         const users = await User.find({
             tenantId: tenantId,
             role: { $ne: "delivery" }
-        }).select("_id name contact");
+        }).select("_id name contact fcmToken");
         console.log("Fetched users:", users);
 
         if (!users.length) {
@@ -417,6 +417,7 @@ const getAllUsersWithMealPref = async (req, res) => {
             id: user._id.toString(),
             customerName: user.name,
             customerContact: user.contact || "",
+            fcmToken: user.fcmToken || null,
             mealPrefId: mealPrefMap[user._id.toString()]?.mealPrefId || null,
             preferredMeals: mealPrefMap[user._id.toString()]?.meals || []
         }));

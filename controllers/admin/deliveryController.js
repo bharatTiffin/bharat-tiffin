@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const UserSchema = require("../../models/stateSpecific/User");
 const CreditSchema = require("../../models/stateSpecific/Credit");
 const MealPlanSchema = require("../../models/stateSpecific/MealPlan");
+const MealPrefSchema = require("../../models/stateSpecific/MealPref");
 const DeliverySchema = require("../../models/stateSpecific/Delivery");
 const Tenant = require("../../models/superAdmin/Tenants");
 
@@ -414,6 +415,171 @@ require('dotenv').config();
 
 const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
 
+// const assignDelivery = async (req, res) => {
+//   console.log("Assign delivery hit");
+
+//   const { tenantId } = req.user;
+//   const cacheKey = `deliveries:${tenantId}`;
+//   const cacheKey2 = `dashboard:${tenantId}`;
+
+//   try {
+//     // Clear relevant cache
+//     await Promise.all([
+//       redisClient.del(cacheKey),
+//       redisClient.del(cacheKey2),
+//     ]);
+//     console.log(`Deleted cache keys for tenant: ${tenantId}`);
+
+//     const User = req.dbConnection.model("User", UserSchema);
+//     const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
+//     const Credit = req.dbConnection.model("Credit", CreditSchema);
+
+//     const customerAssignments = req.body;
+//     if (!tenantId) return res.status(400).json({ message: "Tenant ID is missing" });
+//     if (!customerAssignments || customerAssignments.length === 0) {
+//       return res.status(400).json({ message: 'No customer assignments provided' });
+//     }
+
+//     // Fetch tenant and check plan
+//     const tenant = await Tenant.findOne({ tenantId: new mongoose.Types.ObjectId(tenantId) });
+//     if (!tenant) return res.status(404).json({ message: "Tenant not found" });
+
+//     const today = new Date();
+//     if (tenant.planExpiry && new Date(tenant.planExpiry) < today) {
+//       return res.status(402).json({
+//         error: true,
+//         message: "Please Contact us at bharattiffin.help@gmail.com to resolve issue.",
+//       });
+//     }
+
+//     let maxDeliveries = 0;
+//     const { planType } = tenant;
+//     if (planType === "starter") maxDeliveries = 15;
+//     else if (planType === "professional") maxDeliveries = 200;
+//     else if (planType === "enterprise") maxDeliveries = Infinity;
+
+//     // Count today's deliveries
+//     const startOfDay = new Date();
+//     startOfDay.setHours(0, 0, 0, 0);
+//     const endOfDay = new Date();
+//     endOfDay.setHours(23, 59, 59, 999);
+
+//     const deliveryCount = await Delivery.countDocuments({
+//       tenantId,
+//       createdAt: { $gte: startOfDay, $lte: endOfDay }
+//     });
+
+//     if (deliveryCount + customerAssignments.length > maxDeliveries) {
+//       return res.status(400).json({
+//         error: true,
+//         message: `You can only assign maximum ${maxDeliveries} deliveries per day`
+//       });
+//     }
+
+//     // Group deliveries by customerId
+//     const customerDeliveryCounts = {};
+//     for (const { customerId } of customerAssignments) {
+//       customerDeliveryCounts[customerId] = (customerDeliveryCounts[customerId] || 0) + 1;
+//     }
+
+//     const customerIds = Object.keys(customerDeliveryCounts);
+//     const customers = await User.find({ _id: { $in: customerIds } });
+//     const credits = await Credit.find({ user: { $in: customerIds } });
+
+//     const customerMap = Object.fromEntries(customers.map(c => [c._id.toString(), c]));
+//     const creditMap = Object.fromEntries(credits.map(c => [c.user.toString(), c.availableCredits || 0]));
+
+//     const insufficientCredits = [];
+//     for (const customerId of customerIds) {
+//       const requiredCredits = customerDeliveryCounts[customerId];
+//       const availableCredits = creditMap[customerId] || 0;
+//       if (availableCredits < requiredCredits) {
+//         insufficientCredits.push(`${customerMap[customerId]?.name || 'Unknown'} (${customerId}) has only ${availableCredits} credits.`);
+//       }
+//     }
+
+//     if (insufficientCredits.length > 0) {
+//       return res.status(400).json({
+//         message: "Cannot assign delivery. The following customers have insufficient credits:",
+//         details: insufficientCredits,
+//       });
+//     }
+
+//     // Save deliveries and notify delivery persons
+//     const savedDeliveries = [];
+//     for (const { customerId, deliveryPersonId, status = 'Pending', date, mealItem  } of customerAssignments) {
+//       if (!customerMap[customerId]) return res.status(404).json({ message: `Customer with ID ${customerId} not found` });
+
+//       const deliveryPerson = await User.findById(deliveryPersonId);
+//       if (!deliveryPerson) return res.status(404).json({ message: `Delivery person with ID ${deliveryPersonId} not found` });
+
+//       const newDelivery = new Delivery({
+//         customer: customerId,
+//         deliveryPerson: deliveryPersonId,
+//         status,
+//         date,
+//         tenantId,
+//         mealOrder: mealItem,
+//       });
+
+//       const saved = await newDelivery.save();
+//       savedDeliveries.push(saved);
+
+//       // Notify delivery person if pushToken exists
+//       const pushToken = deliveryPerson.fcmToken;
+//       if (pushToken) {
+//         if (pushToken.startsWith('ExponentPushToken')) {
+//           if (!Expo.isExpoPushToken(pushToken)) {
+//             console.warn(`Invalid Expo push token for delivery person ${deliveryPerson.name}`);
+//             continue;
+//           }
+//           const expoMessage = [{
+//             to: pushToken,
+//             sound: 'default',
+//             title: 'New Delivery Assigned',
+//             body: `You have a new delivery to ${customerMap[customerId].name}`,
+//             data: { deliveryId: saved._id.toString() },
+//           }];
+//           try {
+//             const tickets = await expo.sendPushNotificationsAsync(expoMessage);
+//             console.log("Expo notification sent:", tickets);
+//           } catch (expoError) {
+//             console.error("Expo notification error:", expoError);
+//           }
+//         } else {
+//           const fcmMessage = {
+//             notification: {
+//               title: 'New Delivery Assigned',
+//               body: `You have a new delivery to ${customerMap[customerId].name}`,
+//             },
+//             data: { deliveryId: saved._id.toString() },
+//             token: pushToken,
+//           };
+//           try {
+//             const fcmResponse = await admin.messaging().send(fcmMessage);
+//             console.log("FCM notification sent:", fcmResponse);
+//           } catch (fcmError) {
+//             console.error("FCM notification error:", fcmError);
+//           }
+//         }
+//       }
+//     }
+
+//     res.status(200).json({
+//       success: true,
+//       message: `${savedDeliveries.length} deliveries assigned successfully.`,
+//       deliveries: savedDeliveries,
+//     });
+
+//   } catch (error) {
+//     console.error("Error in assignDelivery", error);
+//     res.status(500).json({
+//       success: false,
+//       message: "An error occurred while assigning deliveries",
+//     });
+//   }
+// };
+
 const assignDelivery = async (req, res) => {
   console.log("Assign delivery hit");
 
@@ -432,6 +598,41 @@ const assignDelivery = async (req, res) => {
     const User = req.dbConnection.model("User", UserSchema);
     const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
     const Credit = req.dbConnection.model("Credit", CreditSchema);
+
+    const customerAssignment = req.body;
+    const { mealPrefId, mealItem } = req.body[0];
+    console.log("mealPrefId, mealItem: ", mealPrefId, mealItem);
+
+    if (mealPrefId && mealItem && customerAssignment.length === 1) {
+      console.log("Removing meal item(s) from MealPref since assignment came from preferences");
+    
+      const MealPref = req.dbConnection.model("MealPref", MealPrefSchema);
+      const mealPrefDoc = await MealPref.findById(mealPrefId);
+    
+      if (mealPrefDoc) {
+        // Loop through all items sent from frontend
+        mealItem.forEach(mealStr => {
+          const mealToRemove = mealStr.split(' ')[0]; // e.g., "A (Breakfast)" → "A"
+          console.log("mealToRemove:", mealToRemove);
+        
+          mealPrefDoc.mealPref = mealPrefDoc.mealPref.filter(item => {
+            const mainName = item.split(' ')[0];
+            return mainName !== mealToRemove;
+          });
+        });
+      
+        if (mealPrefDoc.mealPref.length === 0) {
+          await MealPref.findByIdAndDelete(mealPrefId);
+          console.log(`MealPref ${mealPrefId} deleted as it became empty.`);
+        } else {
+          await mealPrefDoc.save();
+          console.log(`MealPref ${mealPrefId} updated after removing item(s).`);
+        }
+      }
+    }
+
+
+
 
     const customerAssignments = req.body;
     if (!tenantId) return res.status(400).json({ message: "Tenant ID is missing" });
@@ -506,7 +707,7 @@ const assignDelivery = async (req, res) => {
 
     // Save deliveries and notify delivery persons
     const savedDeliveries = [];
-    for (const { customerId, deliveryPersonId, status = 'Pending', date } of customerAssignments) {
+    for (const { customerId, deliveryPersonId, status = 'Pending', date, mealItem  } of customerAssignments) {
       if (!customerMap[customerId]) return res.status(404).json({ message: `Customer with ID ${customerId} not found` });
 
       const deliveryPerson = await User.findById(deliveryPersonId);
@@ -518,6 +719,7 @@ const assignDelivery = async (req, res) => {
         status,
         date,
         tenantId,
+        mealOrder: mealItem,
       });
 
       const saved = await newDelivery.save();
@@ -579,8 +781,6 @@ const assignDelivery = async (req, res) => {
 };
 
 
-
-
 const getAllDeliveries = async (req, res) => {
     try {
         const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
@@ -599,7 +799,7 @@ const getAllDeliveries = async (req, res) => {
         // Check Redis cache first
         const cachedData = await redisClient.get(cacheKey);
         if (cachedData) {
-          console.log("Cache Hit: Returning Cached Data");
+          console.log("Cache Hit: Returning Cached Data",cachedData);
           return res.status(200).json({ data: JSON.parse(cachedData), cached: true });
         }
         console.log("Cache Miss: Fetching getAllDeliveries from MongoDB");
@@ -653,6 +853,8 @@ const getAllDeliveries = async (req, res) => {
                 collectionStatus,
                 date,
                 feedback: feedback || 'No Feedback',
+                createdAt: delivery.createdAt,
+                mealOrder: delivery.mealOrder || [],
             });
 
             return acc;
@@ -666,7 +868,6 @@ const getAllDeliveries = async (req, res) => {
         await redisClient.set(cacheKey, JSON.stringify(deliveryPersons), {
             EX: 600, // Expire after 600 seconds (10 minutes)
         });
-
         res.status(200).json({
             success: true,
             message: 'Deliveries fetched successfully',
