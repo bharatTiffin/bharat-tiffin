@@ -727,8 +727,7 @@ const updateDeliveryStatus = async (req, res) => {
       const {tenantId}=req.user;
       console.log("req.body: ",req.body)
 
-      if(status =="Missed"){
-
+      // if(status =="Missed"){
         const cacheKey2 = `dashboard:${tenantId}`;
         await redisClient.del(cacheKey2);
         console.log("Deleting the cache of this new entering tenant: ",tenantId)
@@ -738,11 +737,11 @@ const updateDeliveryStatus = async (req, res) => {
         const cacheKey = `missedTiffins:${tenantId}`;
         await redisClient.del(cacheKey);
         console.log(`Deleted Status missed delivery cache for tenant: ${tenantId}`);
-      }
+      // }
 
-      const cacheKey = `deliveries:${tenantId}`;
-      if(cacheKey){
-        await redisClient.del(cacheKey);
+      const cacheKey3 = `deliveries:${tenantId}`;
+      if(cacheKey3){
+        await redisClient.del(cacheKey3);
         console.log(`Deleted deliveries cache for tenant: ${tenantId}`);
       }
 
@@ -795,6 +794,26 @@ const closeTiffinModal = async (req, res) => {
       const { deliveryId } = req.body;  // Extract deliveryId from request body
       console.log("USERId: ", userId);
       console.log("deliveryId: ", deliveryId);
+      const {tenantId}=req.user;
+
+      // if(status =="Missed"){
+        const cacheKey2 = `dashboard:${tenantId}`;
+        await redisClient.del(cacheKey2);
+        console.log("Deleting the cache of this new entering tenant: ",tenantId)
+        
+        
+        console.log("Status is missed so deleting Cached of missedTiffins")
+        const cacheKey = `missedTiffins:${tenantId}`;
+        await redisClient.del(cacheKey);
+        console.log(`Deleted Status missed delivery cache for tenant: ${tenantId}`);
+      // }
+
+      const cacheKey3 = `deliveries:${tenantId}`;
+      if(cacheKey3){
+        await redisClient.del(cacheKey3);
+        console.log(`Deleted deliveries cache for tenant: ${tenantId}`);
+      }
+
 
       const User = req.dbConnection.model("User", UserSchema);
       // Find the user by their ID
