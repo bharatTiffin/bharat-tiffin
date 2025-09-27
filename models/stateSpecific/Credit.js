@@ -29,6 +29,10 @@ const CreditSchema = new mongoose.Schema({
         type: Number,
         default: 5,
     },
+    creditBalances: [{
+        mealType: { type: String }, // e.g., "Normal", "Egg"
+        remaining: { type: Number} // e.g., 24, 2
+    }],
     mealPlanValidity: {  // Only populate if meal plan exists
         type: Number,
         default: null,

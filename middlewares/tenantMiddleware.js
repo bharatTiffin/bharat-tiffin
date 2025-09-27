@@ -10,6 +10,9 @@ const mealSchema =require("../models/stateSpecific/Meal")
 const MealOptOutSchema =require("../models/stateSpecific/MealOptOut")
 const PaymentSchema = require("../models/stateSpecific/Payment")
 const mealPrefSchema = require("../models/stateSpecific/MealPref");
+const QRCodeSchema = require("../models/stateSpecific/QRCode");
+const MealRedemptionSchema = require("../models/stateSpecific/MealRedemption");
+
 
 const mongoose = require('mongoose');
 
@@ -54,9 +57,11 @@ const tenantMiddleware = async (req, res, next) => {
             Delivery: req.dbConnection.model("Delivery", DeliverySchema),
             Payment: req.dbConnection.model("Payment", PaymentSchema),
             MealPref: req.dbConnection.model("MealPref", mealPrefSchema),
+            QRCode: req.dbConnection.model("QRCode", QRCodeSchema),  
+            MealRedemption: req.dbConnection.model("MealRedemption", MealRedemptionSchema),
         };
 
-
+        console.log("✅ Models attached to request object.");
         next();
     } catch (error) {
         console.error("❌ Error in tenant middleware:", error);

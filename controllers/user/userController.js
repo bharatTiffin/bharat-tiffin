@@ -7,6 +7,104 @@ require('dotenv').config();
 const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
 const {connectToStateDB} = require("../../config/database");
 
+//working fine 
+// const getUserData = async (req, res) => {
+//     try {
+//         // Extract user ID and tenant ID from request
+//         const userId = req.user.id;
+//         const tenantId = req.user.tenantId;
+
+//         console.log("Fetching user data...");
+//         // console.log("User ID:", userId, "| Tenant ID:", tenantId);
+
+//         // Validate user ID and tenant ID
+//         if (!userId || !tenantId) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: "User ID and Tenant ID are required.",
+//             });
+//         }
+
+//         // Convert tenant ID into a Mongoose ObjectId
+//         if (!mongoose.Types.ObjectId.isValid(tenantId)) {
+//             console.error("Invalid Tenant ID format:", tenantId);
+//             return res.status(400).json({ success: false, message: "Invalid Tenant ID format." });
+//         }
+
+//         const tenantObjectId = new mongoose.Types.ObjectId(tenantId);
+//         // console.log("Converted Tenant Object ID:", tenantObjectId);
+
+//         // Get models dynamically
+//         const Credit = req.models.Credit;
+//         const User = req.models.User;
+//         const MealPlan = req.models.MealPlan;
+
+//         if (!Credit || !User || !MealPlan) {
+//             console.error("Missing models in req.models:", { Credit, User, MealPlan });
+//             return res.status(500).json({ success: false, message: "One or more required models are missing." });
+//         }
+
+//         // Find the credit details for the user within the tenant
+//         // const creditDetails = await Credit.findOne({ user: userId, tenant: tenantObjectId })
+//         const creditDetails = await Credit.findOne({ user: userId, tenantId: tenantObjectId })
+//             .populate({
+//                 path: "mealPlan",
+//                 model: MealPlan,
+//                 select: "name description price credits type",
+//             })
+//             .populate({
+//                 path: "user",
+//                 model: User,
+//                 select: "name email showTiffinModal contact",
+//             });
+
+//         // Debugging: Check if creditDetails exists
+//         if (!creditDetails) {
+//             console.warn(`No meal credits found for User ID: ${userId} in Tenant ID: ${tenantObjectId}`);
+//             return res.status(404).json({
+//                 success: false,
+//                 message: "No meal credits found for this user within the specified tenant.",
+//             });
+//         }
+
+//         // Send the credit details in the response
+//         return res.status(200).json({
+//             success: true,
+//             data: {
+//                 user: {
+//                     name: creditDetails.user.name,
+//                     email: creditDetails.user.email,
+//                     showTiffinModal: creditDetails.user.showTiffinModal,
+//                     phoneNumber: creditDetails.user.contact,
+//                 },
+//                 mealPlan: creditDetails.mealPlan
+//                     ? {
+//                           name: creditDetails.mealPlan.name,
+//                           description: creditDetails.mealPlan.description,
+//                           price: creditDetails.mealPlan.price,
+//                           planCredits: creditDetails.mealPlan.credits,
+//                           type: creditDetails.mealPlan.type,
+//                       }
+//                     : null,
+//                 credits: {
+//                     available: creditDetails.availableCredits,
+//                     used: creditDetails.usedCredits,
+//                     lowCreditThreshold: creditDetails.lowCreditThreshold,
+//                 },
+//                 createdAt: creditDetails.createdAt,
+//             },
+//         });
+//     } catch (error) {
+//         console.error("Error fetching meal credits:", error);
+//         return res.status(500).json({
+//             success: false,
+//             message: "An error occurred while fetching meal credits. Please try again.",
+//         });
+//     }
+// };
+
+
+//new testing
 const getUserData = async (req, res) => {
     try {
         // Extract user ID and tenant ID from request
@@ -14,7 +112,6 @@ const getUserData = async (req, res) => {
         const tenantId = req.user.tenantId;
 
         console.log("Fetching user data...");
-        // console.log("User ID:", userId, "| Tenant ID:", tenantId);
 
         // Validate user ID and tenant ID
         if (!userId || !tenantId) {
@@ -31,7 +128,6 @@ const getUserData = async (req, res) => {
         }
 
         const tenantObjectId = new mongoose.Types.ObjectId(tenantId);
-        // console.log("Converted Tenant Object ID:", tenantObjectId);
 
         // Get models dynamically
         const Credit = req.models.Credit;
@@ -44,12 +140,11 @@ const getUserData = async (req, res) => {
         }
 
         // Find the credit details for the user within the tenant
-        // const creditDetails = await Credit.findOne({ user: userId, tenant: tenantObjectId })
         const creditDetails = await Credit.findOne({ user: userId, tenantId: tenantObjectId })
             .populate({
                 path: "mealPlan",
                 model: MealPlan,
-                select: "name description price credits type",
+                select: "name description price credits type allowances planType validity", // Added allowances, planType, validity
             })
             .populate({
                 path: "user",
@@ -66,33 +161,64 @@ const getUserData = async (req, res) => {
             });
         }
 
-        // Send the credit details in the response
-        return res.status(200).json({
-            success: true,
-            data: {
-                user: {
-                    name: creditDetails.user.name,
-                    email: creditDetails.user.email,
-                    showTiffinModal: creditDetails.user.showTiffinModal,
-                    phoneNumber: creditDetails.user.contact,
-                },
-                mealPlan: creditDetails.mealPlan
-                    ? {
-                          name: creditDetails.mealPlan.name,
-                          description: creditDetails.mealPlan.description,
-                          price: creditDetails.mealPlan.price,
-                          planCredits: creditDetails.mealPlan.credits,
-                          type: creditDetails.mealPlan.type,
-                      }
-                    : null,
-                credits: {
+        // Build response data based on meal plan type
+        let responseData = {
+            user: {
+                name: creditDetails.user.name,
+                email: creditDetails.user.email,
+                showTiffinModal: creditDetails.user.showTiffinModal,
+                phoneNumber: creditDetails.user.contact,
+            },
+            mealPlan: null,
+            credits: null,
+            createdAt: creditDetails.createdAt,
+        };
+
+        // Handle meal plan data
+        if (creditDetails.mealPlan) {
+            const mealPlan = creditDetails.mealPlan;
+            
+            responseData.mealPlan = {
+                name: mealPlan.name,
+                description: mealPlan.description,
+                price: mealPlan.price,
+                type: mealPlan.type,
+                planType: mealPlan.planType,
+                validity: mealPlan.validity,
+            };
+
+            // Add plan-specific data
+            if (mealPlan.type === 'Dine In') {
+                // For Dine In plans: include allowances and creditBalances
+                responseData.mealPlan.allowances = mealPlan.allowances || [];
+                responseData.credits = {
+                    creditBalances: creditDetails.creditBalances || [],
+                    usedCredits: creditDetails.usedCredits,
+                    lowCreditThreshold: creditDetails.lowCreditThreshold,
+                    available: 0, // Always 0 for Dine In plans
+                    expiryDate: creditDetails.mealPlanExpiryDate,
+                    validity: creditDetails.mealPlanValidity,
+                };
+            } else {
+                // For Tiffin System and Custom Plans: include credits
+                responseData.mealPlan.planCredits = mealPlan.credits;
+                responseData.credits = {
                     available: creditDetails.availableCredits,
                     used: creditDetails.usedCredits,
                     lowCreditThreshold: creditDetails.lowCreditThreshold,
-                },
-                createdAt: creditDetails.createdAt,
-            },
+                    creditBalances: [], // Empty for regular plans
+                    expiryDate: creditDetails.mealPlanExpiryDate,
+                    validity: creditDetails.mealPlanValidity,
+                };
+            }
+        }
+
+        // Send the response
+        return res.status(200).json({
+            success: true,
+            data: responseData,
         });
+
     } catch (error) {
         console.error("Error fetching meal credits:", error);
         return res.status(500).json({
@@ -101,6 +227,7 @@ const getUserData = async (req, res) => {
         });
     }
 };
+
 
 const updateAddress = async (req, res) => {
     try {
@@ -248,6 +375,7 @@ const getUserMealPlan = async (req, res) => {
             validity: credit.mealPlanValidity,
             mealPlanExpiryDate: credit.mealPlanExpiryDate,
             mealPlanType: credit.type,
+            creditBalances: credit.creditBalances || 0,
         });
     } catch (error) {
         console.error("Error fetching user meal plan details:", error);

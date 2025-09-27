@@ -1,0 +1,345 @@
+const mongoose = require('mongoose');
+
+const scanQRCode = async (req, res) => {
+  try {
+    const { tenantId } = req.params; // From QR URL: /user/scan/{tenantId}
+    const userId = req.user.id;
+    const userTenantId = req.user.tenantId;
+    
+    console.log('🔍 User scanning QR code...');
+    console.log('QR Tenant ID:', tenantId);
+    console.log('User Tenant ID:', userTenantId);
+    
+    // Validate tenant IDs match
+    if (tenantId !== userTenantId.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'QR code does not belong to your organization'
+      });
+    }
+
+    // Get models
+    const { QRCode, Credit, MealPlan } = req.models;
+    
+    // Validate QR code exists and is active
+    const qrCode = await QRCode.findOne({ 
+      tenantId: new mongoose.Types.ObjectId(tenantId),
+      isActive: true,
+      validDate: { $gte: new Date() }
+    });
+    
+    if (!qrCode) {
+      return res.status(404).json({
+        success: false,
+        message: 'QR code is invalid, expired, or not found'
+      });
+    }
+
+    // Get user's credit details
+    const userCredit = await Credit.findOne({ 
+      user: new mongoose.Types.ObjectId(userId), 
+      tenantId: new mongoose.Types.ObjectId(tenantId) 
+    }).populate({
+      path: 'mealPlan',
+      model: MealPlan,
+      select: 'name type'
+    });
+
+    if (!userCredit || !userCredit.mealPlan) {
+      return res.status(404).json({
+        success: false,
+        message: 'No active meal plan found for your account'
+      });
+    }
+
+    // ONLY handle Dine In plans
+    if (userCredit.mealPlan.type !== 'Dine In') {
+      return res.status(400).json({
+        success: false,
+        message: 'QR code scanning is only available for Dine In plans'
+      });
+    }
+
+    // Show ALL meal types (even with 0 remaining) - NO FILTER!
+    const availableOptions = userCredit.creditBalances;
+
+    // Check if user has ANY credits at all
+    const totalCredits = availableOptions.reduce(
+      (sum, balance) => sum + balance.remaining, 0
+    );
+
+    if (totalCredits === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'You have no meal credits remaining'
+      });
+    }
+
+    // Return response for Dine In users only
+    return res.status(200).json({
+      success: true,
+      data: {
+        qrCodeId: qrCode._id,
+        mealPlanName: userCredit.mealPlan.name,
+        planType: userCredit.mealPlan.type,
+        availableOptions: availableOptions  // Shows ALL meal types including 0
+      }
+    });
+    
+  } catch (error) {
+    console.error('❌ Error scanning QR code:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to process QR code scan'
+    });
+  }
+};
+
+const redeemMeal = async (req, res) => {
+  try {
+    const { tenantId, mealType } = req.body;
+    const userId = req.user.id;
+    const userTenantId = req.user.tenantId;
+    
+    console.log('🍽️ Processing meal redemption...');
+    console.log('User:', userId);
+    console.log('Tenant:', tenantId);  
+    console.log('Meal Type:', mealType);
+    
+    // Basic validations
+    if (!tenantId || !mealType) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tenant ID and meal type are required'
+      });
+    }
+
+    if (tenantId !== userTenantId.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'QR code does not belong to your organization'
+      });
+    }
+
+    // Get models
+    const { QRCode, Credit, MealRedemption } = req.models;
+    
+    // Validate QR exists and active
+    const qrCode = await QRCode.findOne({ 
+      tenantId: new mongoose.Types.ObjectId(tenantId),
+      isActive: true,
+      validDate: { $gte: new Date() }
+    });
+    
+    if (!qrCode) {
+      return res.status(404).json({
+        success: false,
+        message: 'QR code is invalid, expired, or not found'
+      });
+    }
+
+    // Get user's credit details  
+    const userCredit = await Credit.findOne({ 
+      user: new mongoose.Types.ObjectId(userId), 
+      tenantId: new mongoose.Types.ObjectId(tenantId) 
+    }).populate('mealPlan');
+
+    if (!userCredit || !userCredit.mealPlan) {
+      return res.status(404).json({
+        success: false,
+        message: 'No active meal plan found'
+      });
+    }
+
+    // ✅ ONLY DINE IN PLANS ALLOWED
+    if (userCredit.mealPlan.type !== 'Dine In') {
+      return res.status(400).json({
+        success: false,
+        message: 'QR code redemption is only available for Dine In plans'
+      });
+    }
+
+    // ✅ DINE IN CREDIT LOGIC ONLY
+    if (!userCredit.creditBalances || userCredit.creditBalances.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'No meal credits found in your Dine In plan'
+      });
+    }
+
+    // Find specific meal type balance
+    const creditBalance = userCredit.creditBalances.find(
+      balance => balance.mealType.toLowerCase() === mealType.toLowerCase()
+    );
+    
+    if (!creditBalance) {
+      return res.status(400).json({
+        success: false,
+        message: `Meal type "${mealType}" not found in your plan`
+      });
+    }
+
+    // Check if credits available
+    if (creditBalance.remaining <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: `No credits remaining for ${mealType}. Current balance: ${creditBalance.remaining}`
+      });
+    }
+
+    // ✅ DEDUCT 1 CREDIT FROM SPECIFIC MEAL TYPE
+    creditBalance.remaining -= 1;
+    const remainingCredits = creditBalance.remaining;
+
+    // Save updated credits
+    await userCredit.save();
+
+    // ✅ CREATE REDEMPTION RECORD
+    const currentTime = new Date().toLocaleTimeString('en-US', { 
+      hour12: false, 
+      hour: '2-digit', 
+      minute: '2-digit' 
+    });
+
+    const redemption = new MealRedemption({
+      tenantId: new mongoose.Types.ObjectId(tenantId),
+      user: new mongoose.Types.ObjectId(userId),
+      qrCode: qrCode._id,
+      mealPlan: userCredit.mealPlan._id,
+      mealType: mealType,  // ✅ Any meal type (Normal, Chicken, Tikka, etc.)
+      redemptionTime: currentTime,
+      creditDeducted: 1
+    });
+
+    await redemption.save();
+
+    console.log('✅ Dine In meal redemption successful');
+
+    return res.status(200).json({
+      success: true,
+      message: `${mealType} redeemed successfully!`,
+      data: {
+        redemptionId: redemption._id,
+        mealType: mealType,
+        redemptionTime: currentTime,
+        redemptionDate: redemption.redemptionDate.toISOString().split('T')[0],
+        remainingCredits: remainingCredits,
+        planType: 'Dine In'
+      }
+    });
+
+  } catch (error) {
+    console.error('❌ Error redeeming meal:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to redeem meal'
+    });
+  }
+};
+
+
+const getUserMealHistory = async (req, res) => {
+  try {
+    const userId = req.user.id; // ✅ Changed from req.user.userId to req.user.id
+    const { filter = 'today' } = req.query;
+    
+    console.log('🔍 Getting meal history for user:', userId, 'Filter:', filter);
+    
+    // Get models
+    const { MealRedemption, User } = req.models;
+    
+    // ✅ Calculate date ranges based on filter (same as admin)
+    let startDate, endDate;
+    
+    switch (filter) {
+      case 'today':
+        startDate = new Date();
+        startDate.setHours(0, 0, 0, 0);
+        endDate = new Date();
+        endDate.setHours(23, 59, 59, 999);
+        break;
+        
+      case 'week':
+        startDate = new Date();
+        startDate.setDate(startDate.getDate() - 7);
+        startDate.setHours(0, 0, 0, 0);
+        endDate = new Date();
+        endDate.setHours(23, 59, 59, 999);
+        break;
+        
+      case 'month':
+        startDate = new Date();
+        startDate.setDate(startDate.getDate() - 30);
+        startDate.setHours(0, 0, 0, 0);
+        endDate = new Date();
+        endDate.setHours(23, 59, 59, 999);
+        break;
+        
+      case 'all':
+      default:
+        startDate = new Date('2020-01-01');
+        endDate = new Date();
+        endDate.setHours(23, 59, 59, 999);
+        break;
+    }
+    
+    console.log('📅 Date range:', { startDate, endDate, filter });
+    
+    // ✅ Get user's meal redemptions (same logic as admin)
+    const redemptions = await MealRedemption.find({
+      user: new mongoose.Types.ObjectId(userId),
+      status: 'redeemed',
+      redemptionDate: { $gte: startDate, $lte: endDate }
+    })
+    .populate('user', 'name phone contact email')
+    .sort({ createdAt: -1 }); // Latest first
+    
+    // ✅ Simple formatting (same as admin response)
+    const formattedRedemptions = redemptions.map(redemption => {
+      const redeemTime = new Date(redemption.createdAt).toLocaleTimeString('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      });
+      
+      return {
+        id: redemption._id,
+        // User info
+        userName: redemption.user?.name || 'Unknown User',
+        userContact: redemption.user?.contact || 'N/A',
+        // Meal info
+        mealType: redemption.mealType,
+        // Time info
+        redeemTime: redeemTime, // "2:19 PM" 😊
+        date: new Date(redemption.redemptionDate).toLocaleDateString('en-US')
+      };
+    });
+    
+    console.log('✅ Found', formattedRedemptions.length, 'redemptions for user');
+    
+    return res.status(200).json({
+      success: true,
+      data: {
+        redemptions: formattedRedemptions,
+        total: formattedRedemptions.length,
+        filter: filter
+      }
+    });
+    
+  } catch (error) {
+    console.error('❌ Error fetching user meal history:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch meal history'
+    });
+  }
+};
+
+
+
+
+module.exports = {
+  scanQRCode,
+  redeemMeal,
+  getUserMealHistory
+};

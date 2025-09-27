@@ -1,0 +1,232 @@
+const mongoose = require('mongoose');
+
+const generateQRCode = async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    
+    console.log('🔍 Generating QR Code for tenant:', tenantId);
+    
+    // Get QRCode model from tenant-specific DB
+    const { QRCode } = req.models;
+    
+    // Calculate 100 years validity from now
+    const validDate = new Date();
+    validDate.setFullYear(validDate.getFullYear() + 100);
+    
+    // Check if QR code already exists for this tenant
+    let existingQRCode = await QRCode.findOne({ 
+      tenantId: new mongoose.Types.ObjectId(tenantId) 
+    });
+    
+    let qrCode;
+    let message;
+    
+    if (existingQRCode) {
+      // QR exists -> Update validity to 100 years
+      console.log('✅ QR Code exists, updating validity...');
+      
+      existingQRCode.validDate = validDate;
+      existingQRCode.isActive = true;
+      await existingQRCode.save();
+      
+      qrCode = existingQRCode;
+      message = 'QR Code validity updated to 100 years';
+      
+    } else {
+      // QR doesn't exist -> Create new one
+      console.log('🆕 Creating new QR Code...');
+      
+      // Generate unique code using tenantId as base
+      const qrCodeString = `${tenantId}`;
+      
+      qrCode = new QRCode({
+        tenantId: new mongoose.Types.ObjectId(tenantId),
+        code: qrCodeString,
+        validDate: validDate,
+        isActive: true,
+        scannedBy: []
+      });
+      
+      await qrCode.save();
+      message = 'QR Code generated successfully with 100 years validity';
+    }
+    
+    // Generate the QR code URL using environment variable
+    const baseUrl = process.env.BASE_URL || 'https://bharat-tiffin-backend.vercel.app';
+    const qrCodeUrl = `${baseUrl}/user/scan/${qrCode.code}`;
+    
+    return res.status(200).json({
+      success: true,
+      message: message,
+      data: {
+        qrCodeId: qrCode._id,
+        qrCodeUrl: qrCodeUrl,
+        code: qrCode.code,
+        validUntil: qrCode.validDate,
+        isActive: qrCode.isActive,
+        created: !existingQRCode,
+        tenantId: tenantId
+      }
+    });
+    
+  } catch (error) {
+    console.error('❌ Error generating QR code:', error);
+    
+    if (error.code === 11000) {
+      return res.status(400).json({
+        success: false,
+        message: 'QR Code already exists for this tenant'
+      });
+    }
+    
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to generate QR code'
+    });
+  }
+};
+
+const getDailyMealRedemptions = async (req, res) => {
+  try {
+    console.log('🔍 getDailyMealRedemptions called');
+    const adminTenantId = req.user.tenantId;
+    const { date } = req.query; // Frontend sends: ?date=2025-09-24
+    
+    console.log('🔍 Admin fetching meal redemptions for date:', date);
+    console.log('Tenant ID:', adminTenantId);
+
+    // Get models
+    const { MealRedemption, User } = req.models;
+
+    // ✅ Parse the date from frontend (same as your PaymentReceipts logic)
+    let startDate, endDate;
+    
+    if (date) {
+      startDate = new Date(date);
+      startDate.setHours(0, 0, 0, 0);
+      endDate = new Date(date);
+      endDate.setHours(23, 59, 59, 999);
+    } else {
+      // Default: Today's redemptions
+      startDate = new Date();
+      startDate.setHours(0, 0, 0, 0);
+      endDate = new Date();
+      endDate.setHours(23, 59, 59, 999);
+    }
+
+    console.log('📅 Date range:', { startDate, endDate });
+
+    // ✅ Get redemptions for that day with user details
+    const redemptions = await MealRedemption.find({
+      tenantId: new mongoose.Types.ObjectId(adminTenantId),
+      status: 'redeemed',
+      redemptionDate: { $gte: startDate, $lte: endDate }
+    })
+    .populate('user', 'name phone contact email') // Just user details
+    .sort({ createdAt: -1 }); // Latest first
+
+    // ✅ Simple formatting - just what admin needs
+    const formattedRedemptions = redemptions.map(redemption => {
+      // Convert createdAt to readable time (2:19 PM format)
+      const redeemTime = new Date(redemption.createdAt).toLocaleTimeString('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      });
+
+      return {
+        id: redemption._id,
+        // User info
+        userName: redemption.user?.name || 'Unknown User',
+        userContact: redemption.user?.contact || 'N/A',
+        // Meal info
+        mealType: redemption.mealType,
+        // Time info
+        redeemTime: redeemTime, // "2:19 PM" 😊
+        date: new Date(redemption.redemptionDate).toLocaleDateString('en-US')
+      };
+    });
+
+    console.log('✅ Found', formattedRedemptions.length, 'redemptions');
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        redemptions: formattedRedemptions,
+        total: formattedRedemptions.length,
+        date: date || new Date().toISOString().split('T')[0]
+      }
+    });
+
+  } catch (error) {
+    console.error('❌ Error fetching meal redemptions:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch meal redemptions'
+    });
+  }
+};
+
+const getQRCode = async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    
+    console.log('🔍 Getting QR Code for tenant:', tenantId);
+    
+    // Get QRCode model from tenant-specific DB
+    const { QRCode } = req.models;
+    
+    // Find existing QR code for this tenant
+    const existingQRCode = await QRCode.findOne({ 
+      tenantId: new mongoose.Types.ObjectId(tenantId) 
+    });
+    
+    if (!existingQRCode) {
+      return res.status(404).json({
+        success: false,
+        message: 'No QR code found for this tenant. Please generate one first.'
+      });
+    }
+
+    // Check if QR code is expired
+    const currentDate = new Date();
+    const isExpired = currentDate > existingQRCode.validDate;
+    
+    // Generate the QR code URL
+    const baseUrl = process.env.BASE_URL || 'https://bharat-tiffin-backend.vercel.app';
+    const qrCodeUrl = `${baseUrl}/user/scan/${existingQRCode.code}`;
+    
+    console.log('✅ QR Code found for tenant');
+    
+    return res.status(200).json({
+      success: true,
+      message: 'QR Code retrieved successfully',
+      data: {
+        qrCodeId: existingQRCode._id,
+        qrCodeUrl: qrCodeUrl,
+        code: existingQRCode.code,
+        validUntil: existingQRCode.validDate,
+        isActive: existingQRCode.isActive,
+        isExpired: isExpired,
+        scannedCount: existingQRCode.scannedBy?.length || 0,
+        createdAt: existingQRCode.createdAt,
+        tenantId: tenantId,
+        status: isExpired ? 'expired' : existingQRCode.isActive ? 'active' : 'inactive'
+      }
+    });
+    
+  } catch (error) {
+    console.error('❌ Error getting QR code:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to retrieve QR code'
+    });
+  }
+};
+
+
+module.exports = {
+  getQRCode,
+  generateQRCode,
+  getDailyMealRedemptions
+};
