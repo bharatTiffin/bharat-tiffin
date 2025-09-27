@@ -6,7 +6,7 @@ const asyncHandler = require("express-async-handler");
 const TenantSchema = require("../../models/superAdmin/Tenants"); // no .js needed in CommonJS
 const fs = require("fs");
 const dotenv = require("dotenv");
-const redisClient = require("../../config/redisClient")
+// const redisClient = require("../../config/redisClient")
 
 
 dotenv.config();
@@ -60,11 +60,11 @@ const uploadMultiple = asyncHandler(async (req, res, next) => {
   try {
     const stateName = req.header("stateName");
     console.log("Now removing the cache for this state!");
-    const cacheKey2 = `tenants:${stateName}`; // Unique cache key for Redis
-    if(cacheKey2){
-        await redisClient.del(cacheKey2);
-        console.log(`Deleted cache for tenant: ${stateName}`);
-    }
+    // const cacheKey2 = `tenants:${stateName}`; // Unique cache key for Redis
+    // if(cacheKey2){
+        // await redisClient.del(cacheKey2);
+        // console.log(`Deleted cache for tenant: ${stateName}`);
+    // }
 
     const images = req.files;
     const imageInfos = [];
@@ -104,11 +104,11 @@ const uploadMultiple = asyncHandler(async (req, res, next) => {
 const deleteImage = asyncHandler(async (req, res) => {
   const stateName = req.header("stateName");
   console.log("Now removing the cache for this state!");
-  const cacheKey2 = `tenants:${stateName}`; // Unique cache key for Redis
-  if(cacheKey2){
-      await redisClient.del(cacheKey2);
-      console.log(`Deleted cache for tenant: ${stateName}`);
-  }
+  // const cacheKey2 = `tenants:${stateName}`; // Unique cache key for Redis
+  // if(cacheKey2){
+  //     await redisClient.del(cacheKey2);
+  //     console.log(`Deleted cache for tenant: ${stateName}`);
+  // }
 
   const { public_id } = req.body;
   console.log("Delting image of public_id: ",public_id);

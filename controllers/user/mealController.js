@@ -12,7 +12,7 @@ const jwt = require("jsonwebtoken");
 const mongoose = require('mongoose');
 // const admin = require("firebase-admin");
 const admin = require('../../index');
-const redisClient = require("../../config/redisClient")
+// const redisClient = require("../../config/redisClient")
 
 
 
@@ -311,9 +311,9 @@ const notifyCustomerTiffin = async (req, res) => {
     const { tenantId } = req.user;
     console.log("1", tenantId, deliveryId);
 
-    const cacheKey3 = `userCreditDashboard:${tenantId}`;
-    await redisClient.del(cacheKey3);
-    console.log(`Deleted cache for tenant: ${tenantId}`);
+    // const cacheKey3 = `userCreditDashboard:${tenantId}`;
+    // await redisClient.del(cacheKey3);
+    // console.log(`Deleted cache for tenant: ${tenantId}`);
 
     const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
     const User = req.dbConnection.model("User", UserSchema);
@@ -347,10 +347,10 @@ const notifyCustomerTiffin = async (req, res) => {
 
     if (credit.availableCredits <= 1) {
         const cacheKey = `tiffinSystemCustomers:${tenantId}`; // Unique cache key for Redis
-        if(cacheKey){
-            await redisClient.del(cacheKey);
-            console.log(`Deleted cache for tiffinSystemCustomers as this customer has used all his credits(so that admin will get updated users): ${tenantId}`);
-        }
+        // if(cacheKey){
+        //     await redisClient.del(cacheKey);
+        //     console.log(`Deleted cache for tiffinSystemCustomers as this customer has used all his credits(so that admin will get updated users): ${tenantId}`);
+        // }
     }
     
 
@@ -450,23 +450,21 @@ const updateDeliveryStatus = async (req, res) => {
       const {tenantId}=req.user;
       console.log("req.body: ",req.body)
 
-      // if(status =="Missed"){
-        const cacheKey2 = `dashboard:${tenantId}`;
-        await redisClient.del(cacheKey2);
-        console.log("Deleting the cache of this new entering tenant: ",tenantId)
+      //   const cacheKey2 = `dashboard:${tenantId}`;
+      //   await redisClient.del(cacheKey2);
+      //   console.log("Deleting the cache of this new entering tenant: ",tenantId)
         
         
-        console.log("Status is missed so deleting Cached of missedTiffins")
-        const cacheKey = `missedTiffins:${tenantId}`;
-        await redisClient.del(cacheKey);
-        console.log(`Deleted Status missed delivery cache for tenant: ${tenantId}`);
-      // }
+      //   console.log("Status is missed so deleting Cached of missedTiffins")
+      //   const cacheKey = `missedTiffins:${tenantId}`;
+      //   await redisClient.del(cacheKey);
+      //   console.log(`Deleted Status missed delivery cache for tenant: ${tenantId}`);
 
-      const cacheKey3 = `deliveries:${tenantId}`;
-      if(cacheKey3){
-        await redisClient.del(cacheKey3);
-        console.log(`Deleted deliveries cache for tenant: ${tenantId}`);
-      }
+      // const cacheKey3 = `deliveries:${tenantId}`;
+      // if(cacheKey3){
+      //   await redisClient.del(cacheKey3);
+      //   console.log(`Deleted deliveries cache for tenant: ${tenantId}`);
+      // }
 
       // Check if both deliveryId and status are provided
       if (!deliveryId || !status) {
@@ -519,23 +517,21 @@ const closeTiffinModal = async (req, res) => {
       console.log("deliveryId: ", deliveryId);
       const {tenantId}=req.user;
 
-      // if(status =="Missed"){
-        const cacheKey2 = `dashboard:${tenantId}`;
-        await redisClient.del(cacheKey2);
-        console.log("Deleting the cache of this new entering tenant: ",tenantId)
+      //   const cacheKey2 = `dashboard:${tenantId}`;
+      //   await redisClient.del(cacheKey2);
+      //   console.log("Deleting the cache of this new entering tenant: ",tenantId)
         
         
-        console.log("Status is missed so deleting Cached of missedTiffins")
-        const cacheKey = `missedTiffins:${tenantId}`;
-        await redisClient.del(cacheKey);
-        console.log(`Deleted Status missed delivery cache for tenant: ${tenantId}`);
-      // }
+      //   console.log("Status is missed so deleting Cached of missedTiffins")
+      //   const cacheKey = `missedTiffins:${tenantId}`;
+      //   await redisClient.del(cacheKey);
+      //   console.log(`Deleted Status missed delivery cache for tenant: ${tenantId}`);
 
-      const cacheKey3 = `deliveries:${tenantId}`;
-      if(cacheKey3){
-        await redisClient.del(cacheKey3);
-        console.log(`Deleted deliveries cache for tenant: ${tenantId}`);
-      }
+      // const cacheKey3 = `deliveries:${tenantId}`;
+      // if(cacheKey3){
+      //   await redisClient.del(cacheKey3);
+      //   console.log(`Deleted deliveries cache for tenant: ${tenantId}`);
+      // }
 
 
       const User = req.dbConnection.model("User", UserSchema);
@@ -619,9 +615,9 @@ const optOutMeal = async (req, res) => {
       const customerId = req.user.id;
       const {tenantId} = req.user;
 
-      const cacheKey = `mealOptOuts:${tenantId}`;
-      await redisClient.del(cacheKey);
-      console.log(`Deleted cache for tenant: ${tenantId}`);
+      // const cacheKey = `mealOptOuts:${tenantId}`;
+      // await redisClient.del(cacheKey);
+      // console.log(`Deleted cache for tenant: ${tenantId}`);
 
       const { date } = req.body;  // Get customer ID, date, and reason from request
       const MealOptOut = req.dbConnection.model("MealOptOut", MealOptOutSchema);
@@ -709,16 +705,16 @@ const updateDeliveryCollectionStatus = async (req, res) => {
           });
       }
 
-      const cacheKey2 = `missedTiffins:${tenantId}`; // Unique cache key for Redis
-      await redisClient.del(cacheKey2);
-      console.log(`Deleted cache for tenant: ${tenantId}`);
+      // const cacheKey2 = `missedTiffins:${tenantId}`; // Unique cache key
+      // await redisClient.del(cacheKey2);
+      // console.log(`Deleted cache for tenant: ${tenantId}`);
       
 
-      const cacheKey = `deliveries:${tenantId}`;
-      if(cacheKey){
-        await redisClient.del(cacheKey);
-      console.log(`Deleted deliveries cache for tenant: ${tenantId}`);
-      }
+      // const cacheKey = `deliveries:${tenantId}`;
+      // if(cacheKey){
+        // await redisClient.del(cacheKey);
+      // console.log(`Deleted deliveries cache for tenant: ${tenantId}`);
+      // }
 
       // Get models dynamically
       const { Delivery, User } = req.models; // Ensure models exist
@@ -774,13 +770,13 @@ const getAllMealPlans = async (req, res) => {
     const { MealPlan } = req.models; // Ensure models exist
     console.log("Get all meal Plan ",tenantId)
 
-    const cacheKey = `mealPlan:${tenantId}`; // Unique key for caching
-    const cachedData = await redisClient.get(cacheKey);
-    if (cachedData) {
-        console.log("Cache Hit: Returning Cached Data");
-        return res.status(200).json(JSON.parse(cachedData)); // Return cached response
-    }
-    console.log("Cache Miss: Fetching from MongoDB");
+    // const cacheKey = `mealPlan:${tenantId}`; // Unique key for caching
+    // const cachedData = await redisClient.get(cacheKey);
+    // if (cachedData) {
+    //     console.log("Cache Hit: Returning Cached Data");
+    //     return res.status(200).json(JSON.parse(cachedData)); // Return cached response
+    // }
+    // console.log("Cache Miss: Fetching from MongoDB");
 
 
 
@@ -793,7 +789,7 @@ const getAllMealPlans = async (req, res) => {
     }
 
     const data = { success: true, data: mealPlans }; // Ensure response matches API format
-    await redisClient.set(cacheKey, JSON.stringify(data), { EX: 600 });
+    // await redisClient.set(cacheKey, JSON.stringify(data), { EX: 600 });
 
     res.status(200).json({ success: true, data: mealPlans });
   } catch (error) {
@@ -812,12 +808,12 @@ const getAllMealPlans2 = async (req, res) => {
     const cacheKey = `mealPlan:${tenantId}`; // Unique key for caching
         
     // 1. Check if data is in Redis
-    const cachedData = await redisClient.get(cacheKey);
-    if (cachedData) {
-        console.log("Cache Hit: Returning Cached Data");
-        return res.status(200).json(JSON.parse(cachedData)); // Return cached response
-    }
-    console.log("Cache Miss: Fetching from MongoDB");
+    // const cachedData = await redisClient.get(cacheKey);
+    // if (cachedData) {
+    //     console.log("Cache Hit: Returning Cached Data");
+    //     return res.status(200).json(JSON.parse(cachedData)); // Return cached response
+    // }
+    // console.log("Cache Miss: Fetching from MongoDB");
 
 
     const mealPlans = await MealPlan.find({ tenantId });
@@ -834,7 +830,7 @@ const getAllMealPlans2 = async (req, res) => {
       // EX: 600, // Expire after 600 seconds (10 minutes)
     // });
     const data = { success: true, data: mealPlans }; // Ensure response matches API format
-    await redisClient.set(cacheKey, JSON.stringify(data), { EX: 600 });
+    // await redisClient.set(cacheKey, JSON.stringify(data), { EX: 600 });
 
     res.status(200).json({ success: true, data: mealPlans });
   } catch (error) {

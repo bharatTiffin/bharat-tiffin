@@ -10,7 +10,7 @@ const Plan = require("../../models/superAdmin/Plan");
 const Razorpay = require("razorpay");
 require("dotenv").config();
 const axios = require("axios")
-const redisClient = require("../../config/redisClient")
+// const redisClient = require("../../config/redisClient")
 const GuestUser = require("../../models/superAdmin/GuestUsers"); // Import the GuestUser Mongoose model
 const Tenants = require("../../models/superAdmin/Tenants");
 const UserSchema = require("../../models/stateSpecific/User"); // User schema (not model)
@@ -101,12 +101,12 @@ const createOrUpdateTenantAndVerifyPayment = async (req, res) => {
         }
     }
 
-    console.log("Now removing the cache for this state!");
-    const cacheKey2 = `tenants:${state}`; // Unique cache key for Redis
-    if(cacheKey2){
-        await redisClient.del(cacheKey2);
-        console.log(`Deleted cache for tenant: ${state}`);
-    }
+    // console.log("Now removing the cache for this state!");
+    // const cacheKey2 = `tenants:${state}`; // Unique cache key for Redis
+    // if(cacheKey2){
+    //     await redisClient.del(cacheKey2);
+    //     console.log(`Deleted cache for tenant: ${state}`);
+    // }
     
 
     console.log("Got all details!");
@@ -459,77 +459,6 @@ const createTenant = async (req, res) => {
   }
 };
 
-
-// New Admin Account Creation
-// const newAdminAccountCreation = async (req, res) => {
-//   try {
-//     console.log("🔹 API hit: Create new Tenant");
-//     console.log("req.body: ",req.body);
-//     const {
-//       state,
-//       tenantName,
-//       owner,
-//       contact,
-//       ownerEmail,
-//       ownerPassword,
-//       upiNumber,
-//       secretDeliveryKey,
-//       address,
-//       deliveryAreas,
-//     } = req.body.formData || {};
-    
-//     const planType = 'professional'
-
-
-//     if (!ownerEmail || !ownerPassword|| !state|| !tenantName || !owner || !contact || !upiNumber || !secretDeliveryKey || !address || !deliveryAreas) {
-//       console.log("basic detials missing!");
-//       return res.status(400).json({ success: false, message: "Missing required fields" });
-//     }
-
-//     const stateDB = superAdminDB;
-//     const TenantModel = stateDB.model("Tenant", Tenant.schema);
-//     let existingTenant = await TenantModel.findOne({ ownerEmail });
-//     if(existingTenant){
-//         return res.status(400).json({ success: false, message: "Tenant Already Exist" });
-//     }
-
-//     console.log("Now removing the cache for this state!");
-//     const cacheKey2 = `tenants:${state}`; // Unique cache key for Redis
-//     if(cacheKey2){
-//         await redisClient.del(cacheKey2);
-//         console.log(`Deleted cache for tenant: ${state}`);
-//     }
-
-//     console.log("Creating new tenant...");
-//     const hashedPassword = await bcrypt.hash(ownerPassword, 10);
-//     const tenant = new TenantModel({
-//       stateName: state,
-//       tenantId: new mongoose.Types.ObjectId(),
-//       tenantName,
-//       owner,
-//       ownerEmail,
-//       ownerPassword: hashedPassword,
-//       contact,
-//       razorpayAccountId: upiNumber,
-//       secretDeliveryKey,
-//       address,
-//       deliveryAreas,
-//       planType,
-//       status: "active",
-//       planExpiry: new Date(new Date().setDate(new Date().getDate() + 60)),
-//     });
-//     await tenant.save();
-
-//     return res.status(200).json({
-//       success: true,
-//       message: "Tenant created and payment verified successfully",
-//       tenant,
-//     });
-//   } catch (error) {
-//     console.error("Error:", error);
-//   }
-// };
-
 const newAdminAccountCreation = async (req, res) => {
   try {
     console.log("🔹 API hit: Create new Tenant");
@@ -565,12 +494,12 @@ const newAdminAccountCreation = async (req, res) => {
         return res.status(400).json({ success: false, message: "Tenant Already Exist" });
     }
 
-    console.log("Now removing the cache for this state!");
-    const cacheKey2 = `tenants:${state}`; // Unique cache key for Redis
-    if(cacheKey2){
-        await redisClient.del(cacheKey2);
-        console.log(`Deleted cache for tenant: ${state}`);
-    }
+    // console.log("Now removing the cache for this state!");
+    // const cacheKey2 = `tenants:${state}`; // Unique cache key for Redis
+    // if(cacheKey2){
+    //     await redisClient.del(cacheKey2);
+    //     console.log(`Deleted cache for tenant: ${state}`);
+    // }
 
     console.log("Creating new tenant...");
     const newTenant = new mongoose.Types.ObjectId();
@@ -616,19 +545,19 @@ const newAdminAccountCreation = async (req, res) => {
           });
       }
       // After successful signup, delete the dashboard cache
-      const cacheKey = `dashboard:${tenantId}`;
-      if(cacheKey){
-          await redisClient.del(cacheKey);
-          console.log(`Deleted cache for tenant: ${tenantId}`);
-      }
-      const cacheKey3 = `deliveryUsers:${tenantId}`; // Unique cache key for Redis
-      if(cacheKey3){
-          await redisClient.del(cacheKey3);
-          console.log(`Deleted cache for tenant: ${tenantId}`);
-      }
-      const cacheKey4 = `userCreditDashboard:${tenantId}`; // Unique cache key for Redis
-      await redisClient.del(cacheKey4);
-      console.log(`Deleted cache for tenant: ${tenantId}`);
+      // const cacheKey = `dashboard:${tenantId}`;
+      // if(cacheKey){
+      //     await redisClient.del(cacheKey);
+      //     console.log(`Deleted cache for tenant: ${tenantId}`);
+      // }
+      // const cacheKey3 = `deliveryUsers:${tenantId}`; // Unique cache key for Redis
+      // if(cacheKey3){
+      //     await redisClient.del(cacheKey3);
+      //     console.log(`Deleted cache for tenant: ${tenantId}`);
+      // }
+      // const cacheKey4 = `userCreditDashboard:${tenantId}`; // Unique cache key for Redis
+      // await redisClient.del(cacheKey4);
+      // console.log(`Deleted cache for tenant: ${tenantId}`);
 
 
 

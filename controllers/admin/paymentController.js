@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 const { connectToStateDB } = require("../../config/database");
 const Tenant = require("../../models/superAdmin/Tenants");
 const {superAdminDB} = require("../../config/db");
-const redisClient = require("../../config/redisClient")
+// const redisClient = require("../../config/redisClient")
 
 
 exports.getAllPayments = async (req, res) => {

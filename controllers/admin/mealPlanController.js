@@ -5,105 +5,13 @@ const bcrpyt = require("bcrypt");
 const mealPlanSchema = require("../../models/stateSpecific/MealPlan");
 const MealOptOutSchema = require("../../models/stateSpecific/MealOptOut");
 const UserSchema = require("../../models/stateSpecific/User");
-const redisClient = require("../../config/redisClient")
+// const redisClient = require("../../config/redisClient")
 const mongoose = require('mongoose');
 const admin = require('../../index');
 
 const { Expo } = require('expo-server-sdk');
 require('dotenv').config();
 const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
-
-
-// const mealPlan = async (req, res) => {
-//   const {tenantId} =req.user;
-//   const stateName = req.header("stateName");
-// //   const { name, type, description, credits, price, validity, planType, } = req.body;
-//   const { name, type, description, credits, allowances, price, validity, planType } = req.body;
-
-//   console.log("req.body:", req.body);
-  
-
-//   const cacheKey = `dashboard:${tenantId}`;
-//   if(cacheKey){
-//       await redisClient.del(cacheKey);
-//       console.log(`Deleted cache for dashboard tenant: ${tenantId}`);
-//   }
-
-//   const cacheKey2 = `mealPlan:${tenantId}`;
-//   await redisClient.del(cacheKey2);
-//   console.log("Deleting the cache of this mealPlantenant: ",tenantId)
-
-//   const cacheKey3 = `tenants:${stateName}`;
-//   await redisClient.del(cacheKey3);
-//   console.log("Deleting the cache of this tenants so that customerr can get the new explore: ",tenantId)
-
-  
-
-//   try {
-//       // if (!name || !description || !credits || !price || !validity || !planType) {
-//       //   console.log("All fields are required");
-//       //     return res.status(400).json({ message: "All fields are required" });
-//       // }
-
-//       if (!name || !description || price === undefined || validity === undefined || !planType) {
-//         return res.status(400).json({ message: "All fields are required" });
-//       }
-
-//       // ✅ Ensure we are using the tenant's database connection
-//       if (!req.dbConnection) {
-//           return res.status(500).json({ message: "Database connection not found" });
-//       }
-
-//       // ✅ Import only the schema (not the model)
-//       const MealPlanSchema = require("../../models/stateSpecific/MealPlan");
-//       // const UserSchema = require("../../models/stateSpecific/User");
-
-//       // ✅ Attach schema to the tenant DB connection (ensures no model registration in superadmin-db)
-//       const MealPlan = req.dbConnection.model("MealPlan", MealPlanSchema);
-//       // const User = req.dbConnection.model("User", UserSchema);
-
-//       const newMealPlan = new MealPlan({
-//           tenantId,
-//           name,
-//           type,
-//           description,
-//           credits,
-//           price,
-//           validity,
-//           planType,
-//       });
-
-//       // Conditionally add 'credits' or 'allowances' based on the plan type
-//       if (type === 'Dine In') {
-//           // Validate 'allowances' for 'Dine In' plans
-//           if (!allowances || !Array.isArray(allowances) || allowances.length === 0) {
-//               return res.status(400).json({ message: "The 'allowances' array is required and cannot be empty for a 'Dine In' plan." });
-//           }
-//           // Add allowances to the data to be saved
-//           newMealPlan.allowances = allowances;
-//       } else {
-//           // Validate 'credits' for all other plan types
-//           if (credits === undefined) {
-//               return res.status(400).json({ message: "The 'credits' field is required for 'Tiffin System' and 'Custom Plan'." });
-//           }
-//           // Add credits to the data to be saved
-//           newMealPlan.credits = credits;
-//       }
-
-//       console.log("Saving meal plan to:", req.dbConnection.name);
-//       await newMealPlan.save();
-
-//       return res.status(201).json({
-//           success:true,
-//           message: "Meal Plan created successfully",
-//           mealPlan: newMealPlan,
-//       });
-//   } catch (error) {
-//       console.error(error);
-//       return res.status(500).json({ message: "Server Error" });
-//   }
-// };
-
 
 const mealPlan = async (req, res) => {
   const { tenantId } = req.user;
@@ -113,19 +21,19 @@ const mealPlan = async (req, res) => {
   console.log("req.body:", req.body);
 
   // Cache deletion logic (unchanged)
-  const cacheKey = `dashboard:${tenantId}`;
-  if (cacheKey) {
-    await redisClient.del(cacheKey);
-    console.log(`Deleted cache for dashboard tenant: ${tenantId}`);
-  }
+//   const cacheKey = `dashboard:${tenantId}`;
+//   if (cacheKey) {
+//     await redisClient.del(cacheKey);
+//     console.log(`Deleted cache for dashboard tenant: ${tenantId}`);
+//   }
 
-  const cacheKey2 = `mealPlan:${tenantId}`;
-  await redisClient.del(cacheKey2);
-  console.log("Deleting the cache of this mealPlan tenant: ", tenantId);
+//   const cacheKey2 = `mealPlan:${tenantId}`;
+//   await redisClient.del(cacheKey2);
+//   console.log("Deleting the cache of this mealPlan tenant: ", tenantId);
 
-  const cacheKey3 = `tenants:${stateName}`;
-  await redisClient.del(cacheKey3);
-  console.log("Deleting the cache of this tenants so that customer can get the new explore: ", tenantId);
+//   const cacheKey3 = `tenants:${stateName}`;
+//   await redisClient.del(cacheKey3);
+//   console.log("Deleting the cache of this tenants so that customer can get the new explore: ", tenantId);
 
   try {
     // Basic validation
@@ -221,65 +129,6 @@ const mealPlan = async (req, res) => {
 };
 
 
-// const mealPlanEdit = async (req, res) => {
-//   const { tenantId } = req.user;
-//   const stateName = req.header("stateName");
-//   const { id } = req.params;
-//   const { name, type, description, credits, price, validity, planType } = req.body;
-//   console.log("Editing meal plan with ID:", id);
-
-//   const cacheKey = `dashboard:${tenantId}`;
-//   if (cacheKey) {
-//       await redisClient.del(cacheKey);
-//       console.log(`Deleted cache for dashboard tenant: ${tenantId}`);
-//   }
-
-//   const cacheKey2 = `mealPlan:${tenantId}`;
-//   await redisClient.del(cacheKey2);
-//   console.log("Deleting the cache of this mealPlan tenant: ", tenantId);
-
-//   const cacheKey3 = `tenants:${stateName}`;
-//   await redisClient.del(cacheKey3);
-//   console.log("Deleting the cache of this tenants so that customerr can get the new explore: ",tenantId)
-  
-//   try {
-//       if (!name || !description || !credits || !validity || !planType) {
-//           return res.status(400).json({ message: "All fields are required" });
-//       }
-
-//       if (!req.dbConnection) {
-//           return res.status(500).json({ message: "Database connection not found" });
-//       }
-
-//       const MealPlanSchema = require("../../models/stateSpecific/MealPlan");
-//       const MealPlan = req.dbConnection.model("MealPlan", MealPlanSchema);
-
-//       const updatedMealPlan = await MealPlan.findByIdAndUpdate(id, {
-//           name,
-//           type,
-//           description,
-//           credits,
-//           price,
-//           validity,
-//           planType,
-//       }, { new: true }); // Return the updated document
-
-//       if (!updatedMealPlan) {
-//           return res.status(404).json({ message: "Meal Plan not found" });
-//       }
-
-//       return res.status(200).json({
-//           success: true,
-//           message: "Meal Plan updated successfully",
-//           mealPlan: updatedMealPlan,
-//       });
-//   } catch (error) {
-//       console.error(error);
-//       return res.status(500).json({ message: "Server Error" });
-//   }
-// };
-
-
 const mealPlanEdit = async (req, res) => {
     const { tenantId } = req.user;
     const stateName = req.header("stateName");
@@ -289,19 +138,19 @@ const mealPlanEdit = async (req, res) => {
     console.log("Request body received:", req.body);
     console.log("Editing meal plan with ID:", id);
 
-      const cacheKey = `dashboard:${tenantId}`;
-    if (cacheKey) {
-        await redisClient.del(cacheKey);
-        console.log(`Deleted cache for dashboard tenant: ${tenantId}`);
-    }
+    //   const cacheKey = `dashboard:${tenantId}`;
+    // if (cacheKey) {
+    //     await redisClient.del(cacheKey);
+    //     console.log(`Deleted cache for dashboard tenant: ${tenantId}`);
+    // }
 
-     const cacheKey2 = `mealPlan:${tenantId}`;
-    await redisClient.del(cacheKey2);
-    console.log("Deleting the cache of this mealPlan tenant: ", tenantId);
+    //  const cacheKey2 = `mealPlan:${tenantId}`;
+    // await redisClient.del(cacheKey2);
+    // console.log("Deleting the cache of this mealPlan tenant: ", tenantId);
 
-     const cacheKey3 = `tenants:${stateName}`;
-    await redisClient.del(cacheKey3);
-    console.log("Deleting the cache of this tenants so that customerr can get the new explore: ",tenantId)
+    //  const cacheKey3 = `tenants:${stateName}`;
+    // await redisClient.del(cacheKey3);
+    // console.log("Deleting the cache of this tenants so that customerr can get the new explore: ",tenantId)
   
 
     try {
@@ -417,9 +266,9 @@ const deleteMealPlan = async (req, res) => {
   try {
     const { tenantId } = req.user; 
     
-    const cacheKey2 = `mealPlan:${tenantId}`;
-    await redisClient.del(cacheKey2);
-    console.log("Deleting the cache of this mealPlantenant: ",tenantId)
+    // const cacheKey2 = `mealPlan:${tenantId}`;
+    // await redisClient.del(cacheKey2);
+    // console.log("Deleting the cache of this mealPlantenant: ",tenantId)
 
     const { id } = req.params; // Extract the meal plan ID from request params
     console.log("id:",id);
@@ -457,12 +306,12 @@ const getOptOutReports = async (req, res) => {
   try {
       const cacheKey = `mealOptOuts:${req.user.tenantId}`;
       // Check Redis cache first
-      const cachedData = await redisClient.get(cacheKey);
-      if (cachedData) {
-        console.log("Cache Hit: Returning Cached Data");
-        return res.status(200).json({ data: JSON.parse(cachedData), cached: true });
-      }
-      console.log("Cache Miss: Fetching from MongoDB");
+    //   const cachedData = await redisClient.get(cacheKey);
+    //   if (cachedData) {
+    //     console.log("Cache Hit: Returning Cached Data");
+    //     return res.status(200).json({ data: JSON.parse(cachedData), cached: true });
+    //   }
+    //   console.log("Cache Miss: Fetching from MongoDB");
 
 
       const MealOptOut = req.dbConnection.model("MealOptOut", MealOptOutSchema);
@@ -476,7 +325,7 @@ const getOptOutReports = async (req, res) => {
       }
 
       // Store data in Redis for future requests (cache for 10 minutes)
-      await redisClient.setEx(cacheKey, 600, JSON.stringify(optOuts));
+    //   await redisClient.setEx(cacheKey, 600, JSON.stringify(optOuts));
 
       return res.status(200).json(optOuts);
   } catch (error) {
@@ -497,9 +346,9 @@ const deleteOptOutById = async (req, res) => {
           return res.status(400).json({ message: 'Tenant ID is required' });
       }
 
-      const cacheKey = `mealOptOuts:${tenantId}`;
-      await redisClient.del(cacheKey);
-      console.log(`Deleted cache for tenant: ${tenantId}`);
+    //   const cacheKey = `mealOptOuts:${tenantId}`;
+    //   await redisClient.del(cacheKey);
+    //   console.log(`Deleted cache for tenant: ${tenantId}`);
 
       // Ensure tenantId and id are valid ObjectIds
       const mongoose = require("mongoose");

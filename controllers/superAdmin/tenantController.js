@@ -5,7 +5,7 @@ const Tenant = require("../../models/superAdmin/Tenants");
 const { connectToStateDB } = require("../../config/database");
 const {superAdminDB} = require("../../config/db");
 const bcrypt = require("bcryptjs");
-const redisClient = require("../../config/redisClient")
+// const redisClient = require("../../config/redisClient")
 
 
 const Razorpay = require("razorpay");
@@ -42,9 +42,9 @@ const createTenant = async (req, res) => {
       });
     }
 
-    const cacheKey = `tenants:${stateName}`;
-    await redisClient.del(cacheKey);
-    console.log("Deleting the cache of this state: ",stateName)
+    // const cacheKey = `tenants:${stateName}`;
+    // await redisClient.del(cacheKey);
+    // console.log("Deleting the cache of this state: ",stateName)
     
 
 
@@ -125,11 +125,11 @@ const getTenantsByState = async (req, res) => {
     const cacheKey = `tenants:${stateName}`;
 
     // 🔹 Check Redis cache first
-    const cachedData = await redisClient.get(cacheKey);
-    if (cachedData) {
-      console.log("✅ Cache Hit: Returning Cached Data getTenantsByState");
-      return res.status(200).json({ success: true, data: JSON.parse(cachedData) });
-    }
+    // const cachedData = await redisClient.get(cacheKey);
+    // if (cachedData) {
+    //   console.log("✅ Cache Hit: Returning Cached Data getTenantsByState");
+    //   return res.status(200).json({ success: true, data: JSON.parse(cachedData) });
+    // }
 
     console.log(`📍 Cache Miss: Fetching tenants for state: ${stateName}`);
 
@@ -143,7 +143,7 @@ const getTenantsByState = async (req, res) => {
     }
 
     // 🔹 Cache the response in Redis for 1 hour
-    await redisClient.set(cacheKey, JSON.stringify(tenants), "EX", 600);
+    // await redisClient.set(cacheKey, JSON.stringify(tenants), "EX", 600);
 
     console.log("🔍 Tenants fetched & cached.");
     return res.status(200).json({ success: true, data: tenants });
@@ -167,9 +167,9 @@ const deleteTenant = async (req, res) => {
     }
 
     
-    const cacheKey = `tenants:${stateName}`;
-    await redisClient.del(cacheKey);
-    console.log("Deleting the cache of this tenants: ",tenantId)
+    // const cacheKey = `tenants:${stateName}`;
+    // await redisClient.del(cacheKey);
+    // console.log("Deleting the cache of this tenants: ",tenantId)
     
 
     console.log(`🗑️ Attempting to delete tenant (ID: ${tenantId}) from state: ${stateName}`);

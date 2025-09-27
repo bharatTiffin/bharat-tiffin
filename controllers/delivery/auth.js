@@ -4,7 +4,7 @@ require("dotenv").config();
 // const sendEmail = require("../../utils/sendEmail");
 const { connectToStateDB,connections } = require("../../config/database");
 const { superAdminDB } = require("../../config/db");  // Get Super Admin DB
-const redisClient = require("../../config/redisClient")
+// const redisClient = require("../../config/redisClient")
 const mongoose = require("mongoose");
 const GuestUser = require("../../models/superAdmin/GuestUsers"); // Import the GuestUser Mongoose model
 const UserSchema = require("../../models/stateSpecific/User"); // User schema (not model)
@@ -44,21 +44,21 @@ exports.signup = async (req, res) => {
         }
 
         // After successful signup, delete the dashboard cache
-        const cacheKey = `dashboard:${tenantId}`;
-        if(cacheKey){
-            await redisClient.del(cacheKey);
-            console.log(`Deleted cache for tenant: ${tenantId}`);
-        }
+        // const cacheKey = `dashboard:${tenantId}`;
+        // if(cacheKey){
+        //     await redisClient.del(cacheKey);
+        //     console.log(`Deleted cache for tenant: ${tenantId}`);
+        // }
 
-        const cacheKey2 = `deliveryUsers:${tenantId}`; // Unique cache key for Redis
-        if(cacheKey2){
-            await redisClient.del(cacheKey2);
-            console.log(`Deleted cache for tenant: ${tenantId}`);
-        }
+        // const cacheKey2 = `deliveryUsers:${tenantId}`; // Unique cache key for Redis
+        // if(cacheKey2){
+        //     await redisClient.del(cacheKey2);
+        //     console.log(`Deleted cache for tenant: ${tenantId}`);
+        // }
 
-        const cacheKey3 = `userCreditDashboard:${tenantId}`; // Unique cache key for Redis
-        await redisClient.del(cacheKey3);
-        console.log(`Deleted cache for tenant: ${tenantId}`);
+        // const cacheKey3 = `userCreditDashboard:${tenantId}`; // Unique cache key for Redis
+        // await redisClient.del(cacheKey3);
+        // console.log(`Deleted cache for tenant: ${tenantId}`);
 
         // Check if the user already exists in the GuestUser collection
         const existingGuest = await GuestUser.findOne({ email });

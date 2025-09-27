@@ -44,7 +44,7 @@ require("dotenv").config();
 const sendEmail = require("../../utils/sendEmail");
 const Tenants = require("../../models/superAdmin/Tenants"); // Import the GuestUser Mongoose model
 const crypto = require("crypto");
-const redisClient = require("../../config/redisClient")
+// const redisClient = require("../../config/redisClient")
 
 
 
