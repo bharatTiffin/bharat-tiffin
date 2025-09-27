@@ -238,54 +238,144 @@ const redeemMeal = async (req, res) => {
 };
 
 
+// const getUserMealHistory = async (req, res) => {
+//   try {
+//     const userId = req.user.id; // ✅ Changed from req.user.userId to req.user.id
+//     const { filter = 'today' } = req.query;
+    
+//     console.log('🔍 Getting meal history for user:', userId, 'Filter:', filter);
+    
+//     // Get models
+//     const { MealRedemption, User } = req.models;
+    
+//     // ✅ Calculate date ranges based on filter (same as admin)
+//     let startDate, endDate;
+    
+//     switch (filter) {
+//       case 'today':
+//         startDate = new Date();
+//         startDate.setHours(0, 0, 0, 0);
+//         endDate = new Date();
+//         endDate.setHours(23, 59, 59, 999);
+//         break;
+        
+//       case 'week':
+//         startDate = new Date();
+//         startDate.setDate(startDate.getDate() - 7);
+//         startDate.setHours(0, 0, 0, 0);
+//         endDate = new Date();
+//         endDate.setHours(23, 59, 59, 999);
+//         break;
+        
+//       case 'month':
+//         startDate = new Date();
+//         startDate.setDate(startDate.getDate() - 30);
+//         startDate.setHours(0, 0, 0, 0);
+//         endDate = new Date();
+//         endDate.setHours(23, 59, 59, 999);
+//         break;
+        
+//       case 'all':
+//       default:
+//         startDate = new Date('2020-01-01');
+//         endDate = new Date();
+//         endDate.setHours(23, 59, 59, 999);
+//         break;
+//     }
+    
+//     console.log('📅 Date range:', { startDate, endDate, filter });
+    
+//     // ✅ Get user's meal redemptions (same logic as admin)
+//     const redemptions = await MealRedemption.find({
+//       user: new mongoose.Types.ObjectId(userId),
+//       status: 'redeemed',
+//       redemptionDate: { $gte: startDate, $lte: endDate }
+//     })
+//     .populate('user', 'name phone contact email')
+//     .sort({ createdAt: -1 }); // Latest first
+    
+//     // ✅ Simple formatting (same as admin response)
+//     const formattedRedemptions = redemptions.map(redemption => {
+//       const redeemTime = new Date(redemption.createdAt).toLocaleTimeString('en-US', {
+//         hour: '2-digit',
+//         minute: '2-digit',
+//         hour12: true
+//       });
+      
+//       return {
+//         id: redemption._id,
+//         // User info
+//         userName: redemption.user?.name || 'Unknown User',
+//         userContact: redemption.user?.contact || 'N/A',
+//         // Meal info
+//         mealType: redemption.mealType,
+//         // Time info
+//         redeemTime: redeemTime, // "2:19 PM" 😊
+//         date: new Date(redemption.redemptionDate).toLocaleDateString('en-US')
+//       };
+//     });
+    
+//     console.log('✅ Found', formattedRedemptions.length, 'redemptions for user');
+    
+//     return res.status(200).json({
+//       success: true,
+//       data: {
+//         redemptions: formattedRedemptions,
+//         total: formattedRedemptions.length,
+//         filter: filter
+//       }
+//     });
+    
+//   } catch (error) {
+//     console.error('❌ Error fetching user meal history:', error);
+//     return res.status(500).json({
+//       success: false,
+//       message: 'Failed to fetch meal history'
+//     });
+//   }
+// };
+
 const getUserMealHistory = async (req, res) => {
   try {
-    const userId = req.user.id; // ✅ Changed from req.user.userId to req.user.id
+    const userId = req.user.id;
     const { filter = 'today' } = req.query;
     
     console.log('🔍 Getting meal history for user:', userId, 'Filter:', filter);
     
-    // Get models
-    const { MealRedemption, User } = req.models;
+    // Get models from request
+    const { MealRedemption } = req.models;
     
-    // ✅ Calculate date ranges based on filter (same as admin)
+    // Calculate date ranges in UTC to match database storage
     let startDate, endDate;
+    const now = new Date();
     
     switch (filter) {
       case 'today':
-        startDate = new Date();
-        startDate.setHours(0, 0, 0, 0);
-        endDate = new Date();
-        endDate.setHours(23, 59, 59, 999);
+        startDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
+        endDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
         break;
         
       case 'week':
-        startDate = new Date();
-        startDate.setDate(startDate.getDate() - 7);
-        startDate.setHours(0, 0, 0, 0);
-        endDate = new Date();
-        endDate.setHours(23, 59, 59, 999);
+        startDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6, 0, 0, 0, 0)); // Last 7 days including today
+        endDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
         break;
         
       case 'month':
-        startDate = new Date();
-        startDate.setDate(startDate.getDate() - 30);
-        startDate.setHours(0, 0, 0, 0);
-        endDate = new Date();
-        endDate.setHours(23, 59, 59, 999);
+        startDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 29, 0, 0, 0, 0)); // Last 30 days including today
+        endDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
         break;
         
       case 'all':
       default:
-        startDate = new Date('2020-01-01');
-        endDate = new Date();
-        endDate.setHours(23, 59, 59, 999);
+        // A very early date to fetch all records
+        startDate = new Date('2020-01-01T00:00:00Z'); 
+        endDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
         break;
     }
     
-    console.log('📅 Date range:', { startDate, endDate, filter });
+    console.log('📅 Date range (UTC):', { startDate, endDate, filter });
     
-    // ✅ Get user's meal redemptions (same logic as admin)
+    // Get user's meal redemptions within the UTC date range
     const redemptions = await MealRedemption.find({
       user: new mongoose.Types.ObjectId(userId),
       status: 'redeemed',
@@ -294,24 +384,31 @@ const getUserMealHistory = async (req, res) => {
     .populate('user', 'name phone contact email')
     .sort({ createdAt: -1 }); // Latest first
     
-    // ✅ Simple formatting (same as admin response)
+    // ✅ **FIXED FORMATTING**: Convert UTC to IST for display
     const formattedRedemptions = redemptions.map(redemption => {
-      const redeemTime = new Date(redemption.createdAt).toLocaleTimeString('en-US', {
+      // Format time to IST
+      const redeemTime = new Date(redemption.createdAt).toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata', // Specify Indian timezone
         hour: '2-digit',
         minute: '2-digit',
         hour12: true
       });
       
+      // Format date to a common Indian format (DD/MM/YYYY)
+      const redeemDate = new Date(redemption.redemptionDate).toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Kolkata', // Also specify timezone here
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+      });
+      
       return {
         id: redemption._id,
-        // User info
         userName: redemption.user?.name || 'Unknown User',
         userContact: redemption.user?.contact || 'N/A',
-        // Meal info
         mealType: redemption.mealType,
-        // Time info
-        redeemTime: redeemTime, // "2:19 PM" 😊
-        date: new Date(redemption.redemptionDate).toLocaleDateString('en-US')
+        redeemTime: redeemTime, // Correctly shows "11:30 AM" etc.
+        date: redeemDate      // Correctly shows "27/09/2025"
       };
     });
     
