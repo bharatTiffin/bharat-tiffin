@@ -86,6 +86,88 @@ const generateQRCode = async (req, res) => {
   }
 };
 
+// const getDailyMealRedemptions = async (req, res) => {
+//   try {
+//     console.log('🔍 getDailyMealRedemptions called');
+//     const adminTenantId = req.user.tenantId;
+//     const { date } = req.query; // Frontend sends: ?date=2025-09-24
+    
+//     console.log('🔍 Admin fetching meal redemptions for date:', date);
+//     console.log('Tenant ID:', adminTenantId);
+
+//     // Get models
+//     const { MealRedemption, User } = req.models;
+
+//     // ✅ Parse the date from frontend (same as your PaymentReceipts logic)
+//     let startDate, endDate;
+    
+//     if (date) {
+//       startDate = new Date(date);
+//       startDate.setHours(0, 0, 0, 0);
+//       endDate = new Date(date);
+//       endDate.setHours(23, 59, 59, 999);
+//     } else {
+//       // Default: Today's redemptions
+//       startDate = new Date();
+//       startDate.setHours(0, 0, 0, 0);
+//       endDate = new Date();
+//       endDate.setHours(23, 59, 59, 999);
+//     }
+
+//     console.log('📅 Date range:', { startDate, endDate });
+
+//     // ✅ Get redemptions for that day with user details
+//     const redemptions = await MealRedemption.find({
+//       tenantId: new mongoose.Types.ObjectId(adminTenantId),
+//       status: 'redeemed',
+//       redemptionDate: { $gte: startDate, $lte: endDate }
+//     })
+//     .populate('user', 'name phone contact email') // Just user details
+//     .sort({ createdAt: -1 }); // Latest first
+
+//     // ✅ Simple formatting - just what admin needs
+//     const formattedRedemptions = redemptions.map(redemption => {
+//       // Convert createdAt to readable time (2:19 PM format)
+//       const redeemTime = new Date(redemption.createdAt).toLocaleTimeString('en-US', {
+//         hour: '2-digit',
+//         minute: '2-digit',
+//         hour12: true
+//       });
+
+//       return {
+//         id: redemption._id,
+//         // User info
+//         userName: redemption.user?.name || 'Unknown User',
+//         userContact: redemption.user?.contact || 'N/A',
+//         // Meal info
+//         mealType: redemption.mealType,
+//         // Time info
+//         redeemTime: redeemTime, // "2:19 PM" 😊
+//         date: new Date(redemption.redemptionDate).toLocaleDateString('en-US')
+//       };
+//     });
+
+//     console.log('✅ Found', formattedRedemptions.length, 'redemptions');
+
+//     return res.status(200).json({
+//       success: true,
+//       data: {
+//         redemptions: formattedRedemptions,
+//         total: formattedRedemptions.length,
+//         date: date || new Date().toISOString().split('T')[0]
+//       }
+//     });
+
+//   } catch (error) {
+//     console.error('❌ Error fetching meal redemptions:', error);
+//     return res.status(500).json({
+//       success: false,
+//       message: 'Failed to fetch meal redemptions'
+//     });
+//   }
+// };
+
+
 const getDailyMealRedemptions = async (req, res) => {
   try {
     console.log('🔍 getDailyMealRedemptions called');
@@ -98,25 +180,24 @@ const getDailyMealRedemptions = async (req, res) => {
     // Get models
     const { MealRedemption, User } = req.models;
 
-    // ✅ Parse the date from frontend (same as your PaymentReceipts logic)
+    // Parse the date from frontend
     let startDate, endDate;
     
     if (date) {
       startDate = new Date(date);
-      startDate.setHours(0, 0, 0, 0);
+      startDate.setUTCHours(0, 0, 0, 0); // Use setUTCHours for consistency
       endDate = new Date(date);
-      endDate.setHours(23, 59, 59, 999);
+      endDate.setUTCHours(23, 59, 59, 999); // Use setUTCHours for consistency
     } else {
-      // Default: Today's redemptions
-      startDate = new Date();
-      startDate.setHours(0, 0, 0, 0);
-      endDate = new Date();
-      endDate.setHours(23, 59, 59, 999);
+      // Default: Today's redemptions in UTC
+      const today = new Date();
+      startDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate(), 0, 0, 0, 0));
+      endDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate(), 23, 59, 59, 999));
     }
 
-    console.log('📅 Date range:', { startDate, endDate });
+    console.log('📅 Date range (UTC):', { startDate, endDate });
 
-    // ✅ Get redemptions for that day with user details
+    // Get redemptions for that day with user details
     const redemptions = await MealRedemption.find({
       tenantId: new mongoose.Types.ObjectId(adminTenantId),
       status: 'redeemed',
@@ -125,13 +206,22 @@ const getDailyMealRedemptions = async (req, res) => {
     .populate('user', 'name phone contact email') // Just user details
     .sort({ createdAt: -1 }); // Latest first
 
-    // ✅ Simple formatting - just what admin needs
+    // ✅ **FIXED FORMATTING** - Convert UTC time to Indian Standard Time (IST)
     const formattedRedemptions = redemptions.map(redemption => {
-      // Convert createdAt to readable time (2:19 PM format)
-      const redeemTime = new Date(redemption.createdAt).toLocaleTimeString('en-US', {
+      // Convert createdAt to readable time in IST format (e.g., "11:22 AM")
+      const redeemTime = new Date(redemption.createdAt).toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata', // Specify the target timezone
         hour: '2-digit',
         minute: '2-digit',
         hour12: true
+      });
+
+      // Convert redemptionDate to readable date in IST
+      const redeemDate = new Date(redemption.redemptionDate).toLocaleDateString('en-GB', {
+          timeZone: 'Asia/Kolkata', // Also specify timezone here
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric'
       });
 
       return {
@@ -142,8 +232,8 @@ const getDailyMealRedemptions = async (req, res) => {
         // Meal info
         mealType: redemption.mealType,
         // Time info
-        redeemTime: redeemTime, // "2:19 PM" 😊
-        date: new Date(redemption.redemptionDate).toLocaleDateString('en-US')
+        redeemTime: redeemTime, // Correctly shows "11:22 AM"
+        date: redeemDate // Correctly shows date based on IST
       };
     });
 
