@@ -653,7 +653,7 @@ const redeemMeal = async (req, res) => {
     // });
     const currentTime = new Date().toLocaleTimeString('en-IN', {
       timeZone: 'Asia/Kolkata',
-      hour12: false,
+      hour12: true,
       hour: '2-digit', 
       minute: '2-digit' 
     });
