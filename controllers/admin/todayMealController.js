@@ -4,88 +4,6 @@ const { Expo } = require('expo-server-sdk');
 require('dotenv').config();
 const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
 
-// Create a new meal  --testing done working
-// const createMeal = async (req, res) => {
-//   try {
-//     const { Meal,User } = req.models;
-//     let { tenantId } = req.user;
-
-//     if (!mongoose.Types.ObjectId.isValid(tenantId)) {
-//       return res.status(400).json({ message: "Invalid Tenant ID format" });
-//     }
-//     const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
-
-//     const { mealType, itemName, date } = req.body;
-//     if (!itemName || !date) {
-//       return res.status(400).json({ message: "Item name and date are required" });
-//     }
-
-//     const newMeal = new Meal({ tenantId: objectIdTenantId, mealType, itemName, date });
-//     await newMeal.save();
-
-//     //here first use the tenantId and then go to the user model and then there get all the fcmToken of the user with that tenantId and then make two array one is of the fcm and other is also of the fcm but start with ExponentPushToken , so then console log then 
-//     // send the notification to all the users with that fcmToken to andorid and ios
-
-//     // this code is form the diffrent file but u can see it for reference 
-//     //     if (fcmtoken) {
-//     //   // If it's an Expo push token
-//     //   if (Expo.isExpoPushToken(fcmtoken)) {
-//     //     console.log("Expo push token is valid, sending notification...");
-
-//     //     const expoMessage = [{
-//     //       to: fcmtoken,
-//     //       sound: 'default',
-//     //       title: 'Credit Update',
-//     //       body: `Admin has deducted 1 credit from your account.`,
-//     //       data: { type: 'credit_deduction' },
-//     //     }];
-
-//     //     try {
-//     //       const tickets = await expo.sendPushNotificationsAsync(expoMessage);
-//     //       console.log("Expo notification sent:", tickets);
-//     //     } catch (expoError) {
-//     //       console.error("Expo notification error:", expoError);
-//     //     }
-
-//     //   } else {
-//     //     // Regular FCM notification
-//     //     console.log("Sending FCM notification...");
-//     //     const message = {
-//     //       token: fcmtoken,
-//     //       notification: {
-//     //         title: "Credit Update",
-//     //         body: "Admin has deducted 1 credit from your account.",
-//     //       },
-//     //       data: {
-//     //         type: "credit_deduction"
-//     //       },
-//     //     };
-
-//     //     try {
-//     //       const response = await admin.messaging().send(message);
-//     //       console.log("FCM notification sent:", response);
-//     //     } catch (fcmError) {
-//     //       console.error("FCM notification error:", fcmError);
-//     //     }
-//     //   }
-//     // }
-    
-
-
-
-
-
-
-
-//     //--------------------------------------------------------------------------
-//     res.status(201).json({ message: "Meal added successfully", meal: newMeal });
-//   } catch (error) {
-//     console.error("Error adding meal:", error);
-//     res.status(500).json({ message: "Internal Server Error" });
-//   }
-// };
-
-// Create a new meal
 const createMeal = async (req, res) => {
   try {
     const { Meal, User } = req.models;
@@ -228,29 +146,6 @@ const deleteMeal = async (req, res) => {
   }
 };
 
-// Get all meals for a tenant  --testing left
-// const getAllMeal = async (req, res) => {
-//   try {
-//     const { Meal } = req.models;
-//     let { tenantId } = req.user;
-//     console.log("geting all meal")
-
-//     if (!mongoose.Types.ObjectId.isValid(tenantId)) {
-//       return res.status(400).json({ message: "Invalid Tenant ID format" });
-//     }
-//     const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
-//     console.log("objectIdTenantId: ",objectIdTenantId);
-
-
-//     const meals = await Meal.find({ tenantId: objectIdTenantId });
-//     console.log("meals: ",meals);
-
-//     res.status(200).json(meals);
-//   } catch (error) {
-//     console.error("Error fetching meals:", error);
-//     res.status(500).json({ message: "Failed to fetch meals" });
-//   }
-// };
 const getAllMeal = async (req, res) => {
   try {
     const { Meal } = req.models;
