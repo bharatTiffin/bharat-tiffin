@@ -646,8 +646,14 @@ const redeemMeal = async (req, res) => {
     await userCredit.save();
 
     // ✅ CREATE REDEMPTION RECORD
-    const currentTime = new Date().toLocaleTimeString('en-US', { 
-      hour12: false, 
+    // const currentTime = new Date().toLocaleTimeString('en-US', { 
+    //   hour12: false, 
+    //   hour: '2-digit', 
+    //   minute: '2-digit' 
+    // });
+    const currentTime = new Date().toLocaleTimeString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour12: false,
       hour: '2-digit', 
       minute: '2-digit' 
     });
