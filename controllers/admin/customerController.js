@@ -102,85 +102,196 @@ const getAllCustomers = async (req, res) => {
 };
 
 
+// const updateCustomerCreditAndPayment = async (req, res) => {
+//   console.log("🔄 Updating customer credit and payment...");
+//   const { Credit, Payment } = req.models;
+//   const { paymentId, newCredits, newValidity, newPrice } = req.body;
+//   const { tenantId } = req.user;
+
+//   console.log("Data received for update:", {
+//     paymentId,
+//     newCredits,
+//     newValidity,
+//     newPrice,
+//     tenantId
+//   });
+
+//   // Validate paymentId
+//   if (!mongoose.Types.ObjectId.isValid(paymentId)) {
+//     console.log("❌ Invalid Payment ID format:", paymentId)
+//     return res.status(400).json({ message: "Invalid Payment ID format" });
+//   }
+
+//   const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
+//   const objectIdPaymentId = new mongoose.Types.ObjectId(paymentId);
+
+//   console.log("🔍 Received Tenant ID:", tenantId, "Type:", typeof tenantId);
+//   try {
+//     console.log("fetching payment")
+//     console.log("objectIdPaymentId: ",objectIdPaymentId);
+//     console.log("objectIdTenantId: ",objectIdTenantId);
+//     // ✅ Fetch Payment document
+//     const paymentDoc = await Payment.findOne({
+//       _id: objectIdPaymentId,
+//       tenantId: objectIdTenantId
+//     });
+
+//     if (!paymentDoc) {
+//       console.log("❌ Payment record not found:", paymentId);
+//       return res.status(404).json({ message: "Payment record not found" });
+//     }
+
+//     const userId = paymentDoc.userId;
+//     if (!userId) {
+//       console.log("❌ Payment does not have a userId associated:", paymentId);
+//       return res.status(400).json({ message: "Payment does not have a userId associated" });
+//     }
+
+//     // ✅ Update Credit document for the user
+//     const updatedCredit = await Credit.findOneAndUpdate(
+//       { user: userId, tenantId: objectIdTenantId },
+//       {
+//         availableCredits: newCredits,
+//         mealPlanValidity: newValidity,
+//       },
+//       { new: true }
+//     );
+
+//     if (!updatedCredit) {
+//       console.log("❌ Credit record not found for user:", userId);
+//       return res.status(404).json({ message: "Credit record not found for this user" });
+//     }
+
+//     // ✅ Update Payment document itself
+//     paymentDoc.amount = newPrice;
+//     await paymentDoc.save();
+
+//     console.log("Everything is safe till now!");
+//     console.log("🔄 Updated Credit:", updatedCredit);
+//     console.log("🔄 Updated Payment:", paymentDoc);
+
+//     return res.status(200).json({
+//       message: "Credit and Payment updated successfully",
+//       credit: updatedCredit,
+//       payment: paymentDoc,
+//     });
+
+//   } catch (error) {
+//     console.error("❌ Error updating credit and payment:", error);
+//     res.status(500).json({ message: "Internal Server Error" });
+//   }
+// };
+
 const updateCustomerCreditAndPayment = async (req, res) => {
-  console.log("🔄 Updating customer credit and payment...");
-  const { Credit, Payment } = req.models;
-  const { paymentId, newCredits, newValidity, newPrice } = req.body;
-  const { tenantId } = req.user;
-
-  console.log("Data received for update:", {
-    paymentId,
-    newCredits,
-    newValidity,
-    newPrice,
-    tenantId
-  });
-
-  // Validate paymentId
-  if (!mongoose.Types.ObjectId.isValid(paymentId)) {
-    console.log("❌ Invalid Payment ID format:", paymentId)
-    return res.status(400).json({ message: "Invalid Payment ID format" });
-  }
-
-  const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
-  const objectIdPaymentId = new mongoose.Types.ObjectId(paymentId);
-
-  console.log("🔍 Received Tenant ID:", tenantId, "Type:", typeof tenantId);
   try {
-    console.log("fetching payment")
-    console.log("objectIdPaymentId: ",objectIdPaymentId);
-    console.log("objectIdTenantId: ",objectIdTenantId);
-    // ✅ Fetch Payment document
-    const paymentDoc = await Payment.findOne({
+    console.log('🔄 Updating customer credit and payment...');
+    const { paymentId, newCredits, newValidity, newPrice, tenantId } = req.body;
+    
+    console.log('Data received for update:', { paymentId, newCredits, newValidity, newPrice, tenantId });
+
+    // Get models
+    const { Payment, Credit } = req.models;
+
+    // Convert to ObjectId for database queries - FIX: Handle undefined tenantId
+    const objectIdPaymentId = new mongoose.Types.ObjectId(paymentId);
+    
+    // First get the payment to extract tenantId if not provided
+    let actualTenantId = tenantId;
+    if (!actualTenantId) {
+      const tempPayment = await Payment.findById(objectIdPaymentId);
+      if (tempPayment) {
+        actualTenantId = tempPayment.tenantId;
+      }
+    }
+    
+    const objectIdTenantId = new mongoose.Types.ObjectId(actualTenantId);
+    
+    console.log('objectIdPaymentId: ', objectIdPaymentId);
+    console.log('objectIdTenantId: ', objectIdTenantId);
+
+    // Find the payment
+    const payment = await Payment.findOne({
       _id: objectIdPaymentId,
       tenantId: objectIdTenantId
     });
 
-    if (!paymentDoc) {
-      console.log("❌ Payment record not found:", paymentId);
-      return res.status(404).json({ message: "Payment record not found" });
+    if (!payment) {
+      return res.status(404).json({ success: false, message: 'Payment not found' });
     }
 
-    const userId = paymentDoc.userId;
-    if (!userId) {
-      console.log("❌ Payment does not have a userId associated:", paymentId);
-      return res.status(400).json({ message: "Payment does not have a userId associated" });
+    console.log('Everything is safe till now!');
+
+    // Find the credit record for this user
+    const credit = await Credit.findOne({
+      user: payment.userId,
+      tenantId: objectIdTenantId
+    });
+
+    if (!credit) {
+      return res.status(404).json({ success: false, message: 'Credit record not found' });
     }
 
-    // ✅ Update Credit document for the user
-    const updatedCredit = await Credit.findOneAndUpdate(
-      { user: userId, tenantId: objectIdTenantId },
-      {
-        availableCredits: newCredits,
-        mealPlanValidity: newValidity,
-      },
-      { new: true }
-    );
+    // Get meal plan to determine type - NEW LOGIC FOR DINE IN
+    const MealPlanSchema = require('../../models/stateSpecific/MealPlan');
+    const MealPlan = req.dbConnection.model('MealPlan', MealPlanSchema);
+    const mealPlan = await MealPlan.findById(payment.planDetails.mealPlanId);
 
-    if (!updatedCredit) {
-      console.log("❌ Credit record not found for user:", userId);
-      return res.status(404).json({ message: "Credit record not found for this user" });
+    // Update credit based on meal plan type
+    if (mealPlan && mealPlan.type === 'Dine In') {
+      // For Dine In: keep availableCredits at 0 and update creditBalances if needed
+      credit.availableCredits = 0;
+      if (mealPlan.allowances) {
+        credit.creditBalances = mealPlan.allowances.map(allowance => ({
+          mealType: allowance.mealType,
+          remaining: allowance.quantity
+        }));
+      }
+    } else {
+      // For regular plans: use newCredits or fallback to current credits
+      credit.availableCredits = newCredits !== null && newCredits !== undefined ? newCredits : credit.availableCredits;
+      credit.creditBalances = []; // Clear creditBalances for non-Dine In plans
     }
 
-    // ✅ Update Payment document itself
-    paymentDoc.amount = newPrice;
-    await paymentDoc.save();
+    // Update other fields
+    credit.mealPlanValidity = newValidity;
+    credit.mealPlanExpiryDate = calculateExpiryDate(newValidity);
+    
+    await credit.save();
 
-    console.log("Everything is safe till now!");
-    console.log("🔄 Updated Credit:", updatedCredit);
-    console.log("🔄 Updated Payment:", paymentDoc);
+    // Update payment
+    payment.planDetails.validity = newValidity;
+    payment.planDetails.price = newPrice;
+    payment.amount = newPrice;
+    
+    await payment.save();
 
-    return res.status(200).json({
-      message: "Credit and Payment updated successfully",
-      credit: updatedCredit,
-      payment: paymentDoc,
+    console.log('🔄 Updated Credit:', credit);
+    console.log('🔄 Updated Payment:', payment);
+
+    res.status(200).json({
+      success: true,
+      message: 'Credit and payment updated successfully',
+      credit,
+      payment
     });
 
   } catch (error) {
-    console.error("❌ Error updating credit and payment:", error);
-    res.status(500).json({ message: "Internal Server Error" });
+    console.error('❌ Error updating credit and payment:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update credit and payment',
+      error: error.message
+    });
   }
 };
+
+const calculateExpiryDate = (validity) => {
+  const expiryDate = new Date();
+  expiryDate.setDate(expiryDate.getDate() + validity);
+  return expiryDate;
+};
+
+
 
 
 module.exports = { getAllCustomers, updateCustomerCreditAndPayment };

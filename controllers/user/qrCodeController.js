@@ -740,7 +740,9 @@ const sendRedemptionNotifications = async ({ customer, tenant, mealType, redempt
         customerName: customer.name,
         mealType,
         redemptionTime,
-        redemptionDate
+        redemptionDate,
+        speechText: `${customer.name} has marked attendance for a ${mealType} meal....  thank you enjoy your meal`,
+        shouldSpeak: 'true' // Flag to indicate this notification should be spoken
       }
     };
 

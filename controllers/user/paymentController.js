@@ -610,13 +610,354 @@ const createNewCreditEntryWithDineIn = async (tenantId, userId, mealPlanId, dbCo
 
 
 
-exports.verifyPaymentByAdmin = async (req, res) => {
+// exports.verifyPaymentByAdmin = async (req, res) => {
 
+//   try {
+//     console.log("Verify Payment API hit!");
+//     const { Payment } = req.models;
+//     const { User } = req.models;
+//     const {id,status} =req.body;
+
+//     if (!id) {
+//       return res.status(400).json({ success: false, message: "Payment ID is required" });
+//     }
+
+//     const payment = await Payment.findById(id);
+
+//     if(status==='FAILED'){
+//       payment.status = status;
+//       payment.response=true;
+//       await payment.save();
+//       return res.status(200).json({ success: false, message: "Payment Failed"});
+//     }
+
+//     if (!payment) {
+//       return res.status(404).json({ success: false, message: "Payment not found" });
+//     }
+
+
+//     //Rest Business Logic
+//     // const cacheKey = `dashboard:${payment.tenantId}`;
+//     // await redisClient.del(cacheKey);
+//     // console.log("Deleting the cache of this new entering tenant: ",payment.tenantId)
+
+
+//     // const cacheKey2 = `tiffinSystemCustomers:${payment.tenantId}`; // Unique cache key for each tenant
+//     // await redisClient.del(cacheKey2);
+//     // console.log("Deleting the cache of this new entering tenant: ",payment.tenantId)
+
+//     // const cacheKey3 = `userCreditDashboard:${payment.tenantId}`; // Unique cache key for each tenant
+//     // await redisClient.del(cacheKey3);
+//     // console.log("Deleting the cache of this new entering tenant: ",payment.tenantId)
+
+
+
+//     //-----------------------Starting---------------------------//
+
+//     const guestUserId = payment.guestUserId;
+//     const stateName = req.header("stateName");
+
+//     if (!payment.tenantId || !payment.guestUserId || !stateName || !payment.planDetails.mealPlanId) {
+//       return res.status(400).json({ success: false, message: "Missing required parameters" });
+//     }
+
+//     const guestUser = await GuestUser.findById(guestUserId);
+//     if (!guestUser) {
+//       return res.status(404).json({ success: false, message: "Guest user not found" });
+//     }
+
+//     const { email, password, role, name, address, contact, mealPreferences, fcmToken } = guestUser;
+
+//     // Step 2: Handle Past User (If tenantId is not null, means user has past)
+//     if (guestUser.tenantId) {
+//       console.log("Deleting the cache of this past user past tenant: ",guestUser.tenantId)
+//       // const cacheKey = `dashboard:${guestUser.tenantId}`;
+//       // await redisClient.del(cacheKey);
+//       // console.log("Deleted successfully! the cache of this past user past tenant: ",guestUser.tenantId)
+
+//       // const cacheKey3 = `tiffinSystemCustomers:${guestUser.tenantId}`; // Unique cache key for each tenant
+//       // await redisClient.del(cacheKey3);
+//       // console.log("Deleting the cache of this new entering tenant: ",guestUser.tenantId)
+
+//       console.log("Handling Past History of User!");
+//       // const oldTenant = await Tenant.findById(guestUser.tenantId);
+//       // const oldTenant = await Tenant.findById(new mongoose.Types.ObjectId(tenantId));
+//       const oldTenant = await Tenant.findOne({ tenantId: new mongoose.Types.ObjectId(guestUser.tenantId) });
+
+//       console.log("OldTenant: ",oldTenant);
+
+//       if (oldTenant) {
+//         const oldStateName = oldTenant.stateName;
+//         let oldDBConnection = req.dbConnection;
+//         console.log("oldTenant: ",oldTenant)
+
+//         // If the state has changed, establish a new database connection
+//         if (oldStateName !== stateName) {
+//           console.log("Different state")
+//           oldDBConnection = await connectToStateDB(oldStateName);
+//         }
+
+//         // Access the User and Credit models in the previous state
+//         const UserSchema = require("../../models/stateSpecific/User");
+//         const CreditSchema = require("../../models/stateSpecific/Credit");
+//         const OldUserModel = oldDBConnection.model("User", UserSchema);
+//         const OldCreditModel = oldDBConnection.model("Credit", CreditSchema);
+        
+//         // Find the old user
+//         // const oldUser = await OldUserModel.findOne({ email, tenantId: guestUser.tenantId });
+//         console.log("Line272")
+//         const oldUser = await OldUserModel.findOne({ email });
+//         console.log("OldUser: ",oldUser);
+
+
+//         if (oldUser) {
+//           console.log("Hii i am old user!")
+//           const oldUserId = oldUser._id;
+
+//           let oldCredit = await OldCreditModel.findOne({ user: oldUserId });
+
+//           // **CASE 1: Same State, Same Tenant → Just Update Credit**
+//           if (oldStateName === stateName && guestUser.tenantId.toString() === payment.tenantId.toString()) {
+//             console.log("handling first case!");
+//             if (oldCredit) {
+//               console.log("Same state & same tenant → Updating credit model...");
+//               oldCredit.mealPlan = payment.planDetails.mealPlanId;
+//               oldCredit.availableCredits = await getMealPlanCredits(payment.planDetails.mealPlanId,oldDBConnection);
+//               oldCredit.usedCredits = 0;
+//               oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId,oldDBConnection);
+//               oldCredit.mealPlanExpiryDate = calculateExpiryDate(oldCredit.mealPlanValidity);
+//               await oldCredit.save();
+
+//               payment.status="SUCCESS";
+//               payment.userId = oldUserId;
+//               payment.response = true;
+//               await payment.save();
+
+//               return res.status(200).json({ success: true, message: "Meal plan updated successfully and Payment verified",payment,userId:oldUserId });
+//             }
+//           }
+
+//           // **CASE 2: Same State, Different Tenant → Update Tenant IDs & Credit**
+//           if (oldStateName === stateName && guestUser.tenantId.toString() !== payment.tenantId.toString()) {
+//             console.log("handling Second case!");
+//             console.log("Same state & different tenant → Updating tenant IDs...");
+//             oldUser.tenantId = payment.tenantId;
+//             guestUser.tenantId = payment.tenantId;
+//             await guestUser.save();
+//             await oldUser.save();
+
+//             if (oldCredit) {
+//               oldCredit.tenantId = payment.tenantId;
+//               oldCredit.mealPlan = payment.planDetails.mealPlanId;
+//               oldCredit.availableCredits = await getMealPlanCredits(payment.planDetails.mealPlanId,oldDBConnection);
+//               oldCredit.usedCredits = 0;
+//               oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId,oldDBConnection);
+//               oldCredit.mealPlanExpiryDate = calculateExpiryDate(oldCredit.mealPlanValidity);
+//               await oldCredit.save();
+//             } else {
+//               // Create new Credit entry
+//               console.log("Create new Credit entry")
+//               await createNewCreditEntry(payment.tenantId, oldUserId, payment.planDetails.mealPlanId, req.dbConnection);
+//             }
+
+//             //Generate new token for the this user
+//             const guestToken = jwt.sign(
+//               { email, id: guestUser.userId,guestUserId:guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
+//               process.env.JWT_SECRET,
+//               // { expiresIn: "12h" }
+//             );
+//             payment.status="SUCCESS";
+//             payment.userId = oldUserId;
+//             payment.response = true;
+//             await payment.save();
+
+//             const fcmToken = guestUser.fcmToken;
+//             const pushToken = fcmToken || guestUser.pushToken;
+
+
+//              // Check if Expo token or FCM token
+//             //     if (pushToken && pushToken.startsWith('ExponentPushToken')) {
+//             //       // ✅ Expo notification
+//             //       if (!Expo.isExpoPushToken(pushToken)) {
+//             //         return res.status(400).json({ success: false, message: 'Invalid Expo push token' });
+//             //       }
+//             //       console.log("Expo push token is valid, sending notification to iOS device...");
+            
+//             //       const expoMessage = [{
+//             //         to: pushToken,
+//             //         sound: 'default',
+//             //         title: 'Tiffin Service Update',
+//             //         body: `Your Payment has been confirmed!`,
+//             //         data: {
+//             //           status: "confirmed",
+//             //           guestToken 
+//             //         },
+//             //       }];
+            
+//             //       console.log("Expo message: ", expoMessage);
+            
+//             //       try {
+//             //         const tickets = await expo.sendPushNotificationsAsync(expoMessage);
+//             //         console.log("Expo notification sent:", tickets);
+//             //       } catch (expoError) {
+//             //         console.error("Expo notification error:", expoError);
+//             //       }
+//             //     }
+//             //     else{
+
+//             //   //Send notification to the user
+//             //   console.log("Send notification to the user!")
+//             //   const message = {
+//             //     token: fcmToken,
+//             //     notification: {
+//             //       title: "Tiffin Service Update",
+//             //       body: "Your Payment has been confirmed!",
+//             //     },
+//             //     data: {
+//             //       status: "confirmed",
+//             //       guestToken
+//             //     },
+//             //   };
+            
+//             //   try {
+//             //     await admin.messaging().send(message);
+//             //     console.log("Notification sent successfully");
+//             //   } catch (notificationError) {
+//             //     console.error("Failed to send notification, but continuing:", notificationError);
+//             //   }
+
+//             // }
+//             // const response = await admin.messaging().send(message);
+//             // console.log("FCM Notification Sent:", response);
+
+//             return res.status(200).json({ success: true,newToken:guestToken, message: "User tenant updated & meal plan linked and Payment verified",payment,userId:oldUserId });
+//           }
+
+//           // **CASE 3: Different State → Delete Old User & Create New One**
+//           console.log("Handling third case")
+//           console.log("Different state → Deleting old user & creating new one...");
+//           await OldUserModel.deleteOne({ _id: oldUserId, tenantId: oldUser.tenantId });
+//           // Delete the corresponding credit entry if it exists
+//           if (oldCredit) {
+//             await OldCreditModel.deleteOne({ user: oldUserId, tenantId: oldUser.tenantId });
+//           }
+//         }
+//       }
+//     }
+
+//         // Step 3: Create New User in the Current State DB
+//         const newUser = new User({
+//           tenantId:payment.tenantId,
+//           state: stateName,
+//           email,
+//           password,
+//           role,
+//           name,
+//           address,
+//           contact,
+//           mealPreferences,
+//           fcmToken
+//         });
+    
+//         await newUser.save();
+
+//         // Step 4: Update GuestUser in Super Admin DB with new state & tenantId
+//         guestUser.tenantId = payment.tenantId;
+//         guestUser.state = stateName;
+//         guestUser.userId = newUser._id;
+//         await guestUser.save();
+    
+//         const guestToken = jwt.sign(
+//               { email, id: newUser._id,guestUserId:guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
+//               process.env.JWT_SECRET,
+//               // { expiresIn: "12h" }
+//             );
+          
+
+//             // Make sure to update the guest user token
+
+//             // Step 5: Initialize Credit Model with Meal Plan Details
+//             await createNewCreditEntry(payment.tenantId, newUser._id, payment.planDetails.mealPlanId, req.dbConnection);
+
+//             payment.status="SUCCESS";
+//             payment.userId = newUser._id;  // Update userId
+//             payment.response = true;       // Mark response as true
+  
+//             await payment.save();
+
+//           //   const pushToken = fcmToken;
+
+//           //   if (pushToken && pushToken.startsWith('ExponentPushToken')) {
+//           //         // ✅ Expo notification
+//           //         if (!Expo.isExpoPushToken(pushToken)) {
+//           //           return res.status(400).json({ success: false, message: 'Invalid Expo push token' });
+//           //         }
+//           //         console.log("Expo push token is valid, sending notification to iOS device...");
+            
+//           //         const expoMessage = [{
+//           //           to: pushToken,
+//           //           sound: 'default',
+//           //           title: 'Tiffin Service Update',
+//           //           body: `Your Payment has been confirmed!`,
+//           //           data: {
+//           //             status: "confirmed",
+//           //             stateName:stateName,
+//           //             guestToken 
+//           //           },
+//           //         }];
+            
+//           //         console.log("Expo message: ", expoMessage);
+            
+//           //         try {
+//           //           const tickets = await expo.sendPushNotificationsAsync(expoMessage);
+//           //           console.log("Expo notification sent:", tickets);
+//           //         } catch (expoError) {
+//           //           console.error("Expo notification error:", expoError);
+//           //         }
+//           //       }
+//           //   else{
+
+//           //   //Send notification to the user
+//           //   console.log("Send notification to the user!")
+//           //   const message = {
+//           //     token: fcmToken,
+//           //     notification: {
+//           //       title: "Tiffin Service Update",
+//           //       body: "Your Payment has been confirmed!",
+//           //     },
+//           //     data: {
+//           //       status: "confirmed",
+//           //       stateName:stateName,
+//           //       guestToken
+//           //     },
+//           //   };
+        
+//           //   // const response = await admin.messaging().send(message);
+//           //   // console.log("FCM Notification Sent:", response);
+//           //   try {
+//           //     await admin.messaging().send(message);
+//           //     console.log("Notification sent successfully");
+//           //   } catch (notificationError) {
+//           //     console.error("Failed to send notification, but continuing:", notificationError);
+//           //   }
+            
+//           // }
+
+//     return res.status(200).json({ success: true,newToken:guestToken, message: "Meal plan purchased successfully and Payment verified", user: newUser,userId:newUser._id,payment });
+    
+//   } catch (error) {
+//     console.error("Error verifying payment:", error);
+//     res.status(500).json({ success: false, message: "Payment verification failed" });
+//   }
+// };
+
+
+exports.verifyPaymentByAdmin = async (req, res) => {
   try {
     console.log("Verify Payment API hit!");
     const { Payment } = req.models;
     const { User } = req.models;
-    const {id,status} =req.body;
+    const { id, status } = req.body;
 
     if (!id) {
       return res.status(400).json({ success: false, message: "Payment ID is required" });
@@ -624,35 +965,18 @@ exports.verifyPaymentByAdmin = async (req, res) => {
 
     const payment = await Payment.findById(id);
 
-    if(status==='FAILED'){
+    if (status === 'FAILED') {
       payment.status = status;
-      payment.response=true;
+      payment.response = true;
       await payment.save();
-      return res.status(200).json({ success: false, message: "Payment Failed"});
+      return res.status(200).json({ success: false, message: "Payment Failed" });
     }
 
     if (!payment) {
       return res.status(404).json({ success: false, message: "Payment not found" });
     }
 
-
-    //Rest Business Logic
-    // const cacheKey = `dashboard:${payment.tenantId}`;
-    // await redisClient.del(cacheKey);
-    // console.log("Deleting the cache of this new entering tenant: ",payment.tenantId)
-
-
-    // const cacheKey2 = `tiffinSystemCustomers:${payment.tenantId}`; // Unique cache key for each tenant
-    // await redisClient.del(cacheKey2);
-    // console.log("Deleting the cache of this new entering tenant: ",payment.tenantId)
-
-    // const cacheKey3 = `userCreditDashboard:${payment.tenantId}`; // Unique cache key for each tenant
-    // await redisClient.del(cacheKey3);
-    // console.log("Deleting the cache of this new entering tenant: ",payment.tenantId)
-
-
-
-    //-----------------------Starting---------------------------//
+    // Rest Business Logic (cache deletion code remains the same)
 
     const guestUserId = payment.guestUserId;
     const stateName = req.header("stateName");
@@ -670,30 +994,21 @@ exports.verifyPaymentByAdmin = async (req, res) => {
 
     // Step 2: Handle Past User (If tenantId is not null, means user has past)
     if (guestUser.tenantId) {
-      console.log("Deleting the cache of this past user past tenant: ",guestUser.tenantId)
-      // const cacheKey = `dashboard:${guestUser.tenantId}`;
-      // await redisClient.del(cacheKey);
-      // console.log("Deleted successfully! the cache of this past user past tenant: ",guestUser.tenantId)
-
-      // const cacheKey3 = `tiffinSystemCustomers:${guestUser.tenantId}`; // Unique cache key for each tenant
-      // await redisClient.del(cacheKey3);
-      // console.log("Deleting the cache of this new entering tenant: ",guestUser.tenantId)
+      console.log("Deleting the cache of this past user past tenant: ", guestUser.tenantId);
 
       console.log("Handling Past History of User!");
-      // const oldTenant = await Tenant.findById(guestUser.tenantId);
-      // const oldTenant = await Tenant.findById(new mongoose.Types.ObjectId(tenantId));
       const oldTenant = await Tenant.findOne({ tenantId: new mongoose.Types.ObjectId(guestUser.tenantId) });
 
-      console.log("OldTenant: ",oldTenant);
+      console.log("OldTenant: ", oldTenant);
 
       if (oldTenant) {
         const oldStateName = oldTenant.stateName;
         let oldDBConnection = req.dbConnection;
-        console.log("oldTenant: ",oldTenant)
+        console.log("oldTenant: ", oldTenant);
 
         // If the state has changed, establish a new database connection
         if (oldStateName !== stateName) {
-          console.log("Different state")
+          console.log("Different state");
           oldDBConnection = await connectToStateDB(oldStateName);
         }
 
@@ -702,16 +1017,14 @@ exports.verifyPaymentByAdmin = async (req, res) => {
         const CreditSchema = require("../../models/stateSpecific/Credit");
         const OldUserModel = oldDBConnection.model("User", UserSchema);
         const OldCreditModel = oldDBConnection.model("Credit", CreditSchema);
-        
-        // Find the old user
-        // const oldUser = await OldUserModel.findOne({ email, tenantId: guestUser.tenantId });
-        console.log("Line272")
-        const oldUser = await OldUserModel.findOne({ email });
-        console.log("OldUser: ",oldUser);
 
+        // Find the old user
+        console.log("Line272");
+        const oldUser = await OldUserModel.findOne({ email });
+        console.log("OldUser: ", oldUser);
 
         if (oldUser) {
-          console.log("Hii i am old user!")
+          console.log("Hii i am old user!");
           const oldUserId = oldUser._id;
 
           let oldCredit = await OldCreditModel.findOne({ user: oldUserId });
@@ -721,19 +1034,38 @@ exports.verifyPaymentByAdmin = async (req, res) => {
             console.log("handling first case!");
             if (oldCredit) {
               console.log("Same state & same tenant → Updating credit model...");
+
+              // Get meal plan to determine type - NEW LOGIC FOR DINE IN
+              const MealPlanSchema = require("../../models/stateSpecific/MealPlan");
+              const MealPlan = oldDBConnection.model("MealPlan", MealPlanSchema);
+              const mealPlan = await MealPlan.findById(payment.planDetails.mealPlanId);
+
               oldCredit.mealPlan = payment.planDetails.mealPlanId;
-              oldCredit.availableCredits = await getMealPlanCredits(payment.planDetails.mealPlanId,oldDBConnection);
               oldCredit.usedCredits = 0;
-              oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId,oldDBConnection);
+              oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId, oldDBConnection);
               oldCredit.mealPlanExpiryDate = calculateExpiryDate(oldCredit.mealPlanValidity);
+
+              if (mealPlan && mealPlan.type === 'Dine In') {
+                // For Dine In: use creditBalances instead of availableCredits
+                oldCredit.availableCredits = 0;
+                oldCredit.creditBalances = mealPlan.allowances.map(allowance => ({
+                  mealType: allowance.mealType,
+                  remaining: allowance.quantity
+                }));
+              } else {
+                // For regular plans: use availableCredits as before
+                oldCredit.availableCredits = await getMealPlanCredits(payment.planDetails.mealPlanId, oldDBConnection);
+                oldCredit.creditBalances = [];
+              }
+
               await oldCredit.save();
 
-              payment.status="SUCCESS";
+              payment.status = "SUCCESS";
               payment.userId = oldUserId;
               payment.response = true;
               await payment.save();
 
-              return res.status(200).json({ success: true, message: "Meal plan updated successfully and Payment verified",payment,userId:oldUserId });
+              return res.status(200).json({ success: true, message: "Meal plan updated successfully and Payment verified", payment, userId: oldUserId });
             }
           }
 
@@ -747,94 +1079,52 @@ exports.verifyPaymentByAdmin = async (req, res) => {
             await oldUser.save();
 
             if (oldCredit) {
+              // Get meal plan to determine type - NEW LOGIC FOR DINE IN
+              const MealPlanSchema = require("../../models/stateSpecific/MealPlan");
+              const MealPlan = oldDBConnection.model("MealPlan", MealPlanSchema);
+              const mealPlan = await MealPlan.findById(payment.planDetails.mealPlanId);
+
               oldCredit.tenantId = payment.tenantId;
               oldCredit.mealPlan = payment.planDetails.mealPlanId;
-              oldCredit.availableCredits = await getMealPlanCredits(payment.planDetails.mealPlanId,oldDBConnection);
               oldCredit.usedCredits = 0;
-              oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId,oldDBConnection);
+              oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId, oldDBConnection);
               oldCredit.mealPlanExpiryDate = calculateExpiryDate(oldCredit.mealPlanValidity);
+
+              if (mealPlan && mealPlan.type === 'Dine In') {
+                // For Dine In: use creditBalances instead of availableCredits
+                oldCredit.availableCredits = 0;
+                oldCredit.creditBalances = mealPlan.allowances.map(allowance => ({
+                  mealType: allowance.mealType,
+                  remaining: allowance.quantity
+                }));
+              } else {
+                // For regular plans: use availableCredits as before
+                oldCredit.availableCredits = await getMealPlanCredits(payment.planDetails.mealPlanId, oldDBConnection);
+                oldCredit.creditBalances = [];
+              }
+
               await oldCredit.save();
             } else {
-              // Create new Credit entry
-              console.log("Create new Credit entry")
-              await createNewCreditEntry(payment.tenantId, oldUserId, payment.planDetails.mealPlanId, req.dbConnection);
+              // Create new Credit entry - FIXED: Use createNewCreditEntryWithDineIn
+              console.log("Create new Credit entry");
+              await createNewCreditEntryWithDineIn(payment.tenantId, oldUserId, payment.planDetails.mealPlanId, req.dbConnection);
             }
 
-            //Generate new token for the this user
+            // Generate new token for the this user
             const guestToken = jwt.sign(
-              { email, id: guestUser.userId,guestUserId:guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
+              { email, id: guestUser.userId, guestUserId: guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
               process.env.JWT_SECRET,
-              // { expiresIn: "12h" }
             );
-            payment.status="SUCCESS";
+            payment.status = "SUCCESS";
             payment.userId = oldUserId;
             payment.response = true;
             await payment.save();
 
-            const fcmToken = guestUser.fcmToken;
-            const pushToken = fcmToken || guestUser.pushToken;
-
-
-             // Check if Expo token or FCM token
-            //     if (pushToken && pushToken.startsWith('ExponentPushToken')) {
-            //       // ✅ Expo notification
-            //       if (!Expo.isExpoPushToken(pushToken)) {
-            //         return res.status(400).json({ success: false, message: 'Invalid Expo push token' });
-            //       }
-            //       console.log("Expo push token is valid, sending notification to iOS device...");
-            
-            //       const expoMessage = [{
-            //         to: pushToken,
-            //         sound: 'default',
-            //         title: 'Tiffin Service Update',
-            //         body: `Your Payment has been confirmed!`,
-            //         data: {
-            //           status: "confirmed",
-            //           guestToken 
-            //         },
-            //       }];
-            
-            //       console.log("Expo message: ", expoMessage);
-            
-            //       try {
-            //         const tickets = await expo.sendPushNotificationsAsync(expoMessage);
-            //         console.log("Expo notification sent:", tickets);
-            //       } catch (expoError) {
-            //         console.error("Expo notification error:", expoError);
-            //       }
-            //     }
-            //     else{
-
-            //   //Send notification to the user
-            //   console.log("Send notification to the user!")
-            //   const message = {
-            //     token: fcmToken,
-            //     notification: {
-            //       title: "Tiffin Service Update",
-            //       body: "Your Payment has been confirmed!",
-            //     },
-            //     data: {
-            //       status: "confirmed",
-            //       guestToken
-            //     },
-            //   };
-            
-            //   try {
-            //     await admin.messaging().send(message);
-            //     console.log("Notification sent successfully");
-            //   } catch (notificationError) {
-            //     console.error("Failed to send notification, but continuing:", notificationError);
-            //   }
-
-            // }
-            // const response = await admin.messaging().send(message);
-            // console.log("FCM Notification Sent:", response);
-
-            return res.status(200).json({ success: true,newToken:guestToken, message: "User tenant updated & meal plan linked and Payment verified",payment,userId:oldUserId });
+            return res.status(200).json({ success: true, newToken: guestToken, message: "User tenant updated & meal plan linked and Payment verified", payment, userId: oldUserId });
           }
 
           // **CASE 3: Different State → Delete Old User & Create New One**
-          console.log("Handling third case")
+          console.log("Handling third case");
           console.log("Different state → Deleting old user & creating new one...");
           await OldUserModel.deleteOne({ _id: oldUserId, tenantId: oldUser.tenantId });
           // Delete the corresponding credit entry if it exists
@@ -845,111 +1135,50 @@ exports.verifyPaymentByAdmin = async (req, res) => {
       }
     }
 
-        // Step 3: Create New User in the Current State DB
-        const newUser = new User({
-          tenantId:payment.tenantId,
-          state: stateName,
-          email,
-          password,
-          role,
-          name,
-          address,
-          contact,
-          mealPreferences,
-          fcmToken
-        });
-    
-        await newUser.save();
+    // Step 3: Create New User in the Current State DB
+    const newUser = new User({
+      tenantId: payment.tenantId,
+      state: stateName,
+      email,
+      password,
+      role,
+      name,
+      address,
+      contact,
+      mealPreferences,
+      fcmToken
+    });
 
-        // Step 4: Update GuestUser in Super Admin DB with new state & tenantId
-        guestUser.tenantId = payment.tenantId;
-        guestUser.state = stateName;
-        guestUser.userId = newUser._id;
-        await guestUser.save();
-    
-        const guestToken = jwt.sign(
-              { email, id: newUser._id,guestUserId:guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
-              process.env.JWT_SECRET,
-              // { expiresIn: "12h" }
-            );
-          
+    await newUser.save();
 
-            // Make sure to update the guest user token
+    // Step 4: Update GuestUser in Super Admin DB with new state & tenantId
+    guestUser.tenantId = payment.tenantId;
+    guestUser.state = stateName;
+    guestUser.userId = newUser._id;
+    await guestUser.save();
 
-            // Step 5: Initialize Credit Model with Meal Plan Details
-            await createNewCreditEntry(payment.tenantId, newUser._id, payment.planDetails.mealPlanId, req.dbConnection);
+    const guestToken = jwt.sign(
+      { email, id: newUser._id, guestUserId: guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
+      process.env.JWT_SECRET,
+    );
 
-            payment.status="SUCCESS";
-            payment.userId = newUser._id;  // Update userId
-            payment.response = true;       // Mark response as true
-  
-            await payment.save();
+    // Step 5: Initialize Credit Model with Meal Plan Details - FIXED: Use createNewCreditEntryWithDineIn
+    await createNewCreditEntryWithDineIn(payment.tenantId, newUser._id, payment.planDetails.mealPlanId, req.dbConnection);
 
-          //   const pushToken = fcmToken;
+    payment.status = "SUCCESS";
+    payment.userId = newUser._id;  // Update userId
+    payment.response = true;       // Mark response as true
 
-          //   if (pushToken && pushToken.startsWith('ExponentPushToken')) {
-          //         // ✅ Expo notification
-          //         if (!Expo.isExpoPushToken(pushToken)) {
-          //           return res.status(400).json({ success: false, message: 'Invalid Expo push token' });
-          //         }
-          //         console.log("Expo push token is valid, sending notification to iOS device...");
-            
-          //         const expoMessage = [{
-          //           to: pushToken,
-          //           sound: 'default',
-          //           title: 'Tiffin Service Update',
-          //           body: `Your Payment has been confirmed!`,
-          //           data: {
-          //             status: "confirmed",
-          //             stateName:stateName,
-          //             guestToken 
-          //           },
-          //         }];
-            
-          //         console.log("Expo message: ", expoMessage);
-            
-          //         try {
-          //           const tickets = await expo.sendPushNotificationsAsync(expoMessage);
-          //           console.log("Expo notification sent:", tickets);
-          //         } catch (expoError) {
-          //           console.error("Expo notification error:", expoError);
-          //         }
-          //       }
-          //   else{
+    await payment.save();
 
-          //   //Send notification to the user
-          //   console.log("Send notification to the user!")
-          //   const message = {
-          //     token: fcmToken,
-          //     notification: {
-          //       title: "Tiffin Service Update",
-          //       body: "Your Payment has been confirmed!",
-          //     },
-          //     data: {
-          //       status: "confirmed",
-          //       stateName:stateName,
-          //       guestToken
-          //     },
-          //   };
-        
-          //   // const response = await admin.messaging().send(message);
-          //   // console.log("FCM Notification Sent:", response);
-          //   try {
-          //     await admin.messaging().send(message);
-          //     console.log("Notification sent successfully");
-          //   } catch (notificationError) {
-          //     console.error("Failed to send notification, but continuing:", notificationError);
-          //   }
-            
-          // }
+    return res.status(200).json({ success: true, newToken: guestToken, message: "Meal plan purchased successfully and Payment verified", user: newUser, userId: newUser._id, payment });
 
-    return res.status(200).json({ success: true,newToken:guestToken, message: "Meal plan purchased successfully and Payment verified", user: newUser,userId:newUser._id,payment });
-    
   } catch (error) {
     console.error("Error verifying payment:", error);
     res.status(500).json({ success: false, message: "Payment verification failed" });
   }
 };
+
 
 
 
