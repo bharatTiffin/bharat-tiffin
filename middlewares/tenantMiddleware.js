@@ -12,6 +12,7 @@ const PaymentSchema = require("../models/stateSpecific/Payment")
 const mealPrefSchema = require("../models/stateSpecific/MealPref");
 const QRCodeSchema = require("../models/stateSpecific/QRCode");
 const MealRedemptionSchema = require("../models/stateSpecific/MealRedemption");
+const AnnouncementSchema = require('../models/stateSpecific/Announcement');
 
 
 const mongoose = require('mongoose');
@@ -59,6 +60,7 @@ const tenantMiddleware = async (req, res, next) => {
             MealPref: req.dbConnection.model("MealPref", mealPrefSchema),
             QRCode: req.dbConnection.model("QRCode", QRCodeSchema),  
             MealRedemption: req.dbConnection.model("MealRedemption", MealRedemptionSchema),
+            Announcement: req.dbConnection.model("Announcement", AnnouncementSchema),
         };
 
         console.log("✅ Models attached to request object.");

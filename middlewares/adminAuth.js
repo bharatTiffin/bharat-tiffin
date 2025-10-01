@@ -33,6 +33,7 @@ exports.verifyAdmin = async (req, res, next) => {
                 });
             }
 
+            console.log("✅ Verified successfully!")
             next(); // Proceed to next middleware/controller
         } catch (err) {
             return res.status(401).json({

@@ -1,6 +1,7 @@
 // const Credit = require("../models/Credit");
 // const MealPlan = require("../models/MealPlan");
 const Tenant = require("../../models/superAdmin/Tenants");
+const TenantSchema = require("../../models/superAdmin/Tenants");
 const GuestUser = require("../../models/superAdmin/GuestUsers");
 const UserSchema = require("../../models/stateSpecific/User");
 const mealPlanSchema = require("../../models/stateSpecific/MealPlan");
@@ -10,6 +11,7 @@ const DeliverySchema = require("../../models/stateSpecific/Delivery");
 const { connectToStateDB } = require("../../config/database");
 const jwt = require("jsonwebtoken");
 const mongoose = require('mongoose');
+const {superAdminDB} = require("../../config/db")
 // const admin = require("firebase-admin");
 const admin = require('../../index');
 // const redisClient = require("../../config/redisClient")
@@ -610,33 +612,148 @@ const getDeliveryDetails = async (req, res) => {
 
 
 //Testing done working
+// const optOutMeal = async (req, res) => {
+//   try {
+//       const customerId = req.user.id;
+//       const {tenantId} = req.user;
+
+//       // const cacheKey = `mealOptOuts:${tenantId}`;
+//       // await redisClient.del(cacheKey);
+//       // console.log(`Deleted cache for tenant: ${tenantId}`);
+
+//       const { date } = req.body;  // Get customer ID, date, and reason from request
+//       const MealOptOut = req.dbConnection.model("MealOptOut", MealOptOutSchema);
+//       // Check if the customer has already opted out for this day
+//       const existingOptOut = await MealOptOut.findOne({ customer: customerId, date: date,tenantId });
+
+//       if (existingOptOut) {
+//           return res.status(400).json({ message: 'Already opted out for this meal' });
+//       }
+
+//       const optOutRecord = new MealOptOut({ customer: customerId, date,tenantId });
+//       await optOutRecord.save();
+
+//       return res.status(200).json({ message: 'Successfully opted out of meal for today' });
+//   } catch (error) {
+//       console.error(error);
+//       return res.status(500).json({ message: 'Server error' });
+//   }
+// };
+
+
 const optOutMeal = async (req, res) => {
   try {
-      const customerId = req.user.id;
-      const {tenantId} = req.user;
+    const customerId = req.user.id;
+    const { tenantId } = req.user;
+    const { date } = req.body;
 
-      // const cacheKey = `mealOptOuts:${tenantId}`;
-      // await redisClient.del(cacheKey);
-      // console.log(`Deleted cache for tenant: ${tenantId}`);
+    // Get MealOptOut model from tenant DB
+    const MealOptOut = req.dbConnection.model("MealOptOut", MealOptOutSchema);
+    
+    // Check if already opted out
+    const existingOptOut = await MealOptOut.findOne({ 
+      customer: customerId, 
+      date: date, 
+      tenantId 
+    });
 
-      const { date } = req.body;  // Get customer ID, date, and reason from request
-      const MealOptOut = req.dbConnection.model("MealOptOut", MealOptOutSchema);
-      // Check if the customer has already opted out for this day
-      const existingOptOut = await MealOptOut.findOne({ customer: customerId, date: date,tenantId });
+    if (existingOptOut) {
+      return res.status(400).json({ message: 'Already opted out for this meal' });
+    }
 
-      if (existingOptOut) {
-          return res.status(400).json({ message: 'Already opted out for this meal' });
+    // Save opt-out record
+    const optOutRecord = new MealOptOut({ customer: customerId, date, tenantId });
+    await optOutRecord.save();
+
+    // ========== NOTIFICATION TO ADMIN ==========
+    try {
+      // ✅ JUST USE THE ALREADY IMPORTED Tenant MODEL
+      // Don't create it again with superAdminDB.model()
+      const tenant = await Tenant.findOne({ tenantId: tenantId });
+
+      if (!tenant) {
+        console.warn(`❌ Tenant not found for tenantId: ${tenantId}`);
+      } else if (!tenant.fcmToken) {
+        console.warn(`❌ No FCM token found for tenant: ${tenant.tenantName}`);
+      } else {
+        const pushToken = tenant.fcmToken;
+        
+        // Get customer details
+        const Customer = req.dbConnection.model("Customer", UserSchema);
+        const customer = await Customer.findById(customerId);
+        
+        const customerName = customer ? customer.name : 'A customer';
+        const messageTitle = '🔔 Meal Opt-Out Alert';
+        const messageBody = `${customerName} has opted out of meal for ${date}`;
+
+        console.log(`📤 Sending notification to admin for tenant: ${tenant.tenantName}`);
+        
+        // Check if Expo or FCM
+        if (pushToken.startsWith('ExponentPushToken')) {
+          // EXPO PUSH NOTIFICATION
+          if (!Expo.isExpoPushToken(pushToken)) {
+            console.warn(`⚠️ Invalid Expo push token for tenant ${tenant.tenantName}`);
+          } else {
+            const expoMessage = [{
+              to: pushToken,
+              sound: 'default',
+              title: messageTitle,
+              body: messageBody,
+              data: { 
+                type: 'meal_opt_out',
+                customerId: customerId.toString(), 
+                tenantId: tenantId.toString(),
+                date: date
+              }
+            }];
+            
+            try {
+              const tickets = await expo.sendPushNotificationsAsync(expoMessage);
+              console.log("✅ Expo notification sent:", tickets);
+            } catch (expoError) {
+              console.error("❌ Expo notification error:", expoError);
+            }
+          }
+        } else {
+          // FCM PUSH NOTIFICATION
+          const fcmMessage = {
+            notification: {
+              title: messageTitle,
+              body: messageBody
+            },
+            data: { 
+              type: 'meal_opt_out',
+              customerId: customerId.toString(), 
+              tenantId: tenantId.toString(),
+              date: date
+            },
+            token: pushToken
+          };
+          
+          try {
+            const fcmResponse = await admin.messaging().send(fcmMessage);
+            console.log("✅ FCM notification sent:", fcmResponse);
+          } catch (fcmError) {
+            console.error("❌ FCM notification error:", fcmError.message);
+          }
+        }
       }
+    } catch (notificationError) {
+      console.error('❌ Error sending notification to admin:', notificationError);
+    }
+    // ========== END NOTIFICATION ==========
 
-      const optOutRecord = new MealOptOut({ customer: customerId, date,tenantId });
-      await optOutRecord.save();
-
-      return res.status(200).json({ message: 'Successfully opted out of meal for today' });
+    return res.status(200).json({ 
+      message: 'Successfully opted out of meal for today',
+      notificationSent: true 
+    });
+    
   } catch (error) {
-      console.error(error);
-      return res.status(500).json({ message: 'Server error' });
+    console.error('❌ Error in optOutMeal:', error);
+    return res.status(500).json({ message: 'Server error' });
   }
 };
+
 
 
 const getNotCollectedDeliveriesByUserId = async (req, res) => {
