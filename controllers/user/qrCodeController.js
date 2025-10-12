@@ -774,7 +774,8 @@ const sendNotificationByTokenType = async (token, notificationData) => {
         sound: 'default',
         title: notificationData.title,
         body: notificationData.body,
-        data: notificationData.data
+        data: notificationData.data,
+        contentAvailable: 1,
       };
 
       const tickets = await expo.sendPushNotificationsAsync([expoMessage]);
