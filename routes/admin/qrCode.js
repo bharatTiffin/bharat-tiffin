@@ -8,6 +8,11 @@ const {tenantMiddleware} = require("../../middlewares/tenantMiddleware")
 // Import controllers
 const { generateQRCode,getDailyMealRedemptions,getQRCode } = require('../../controllers/admin/qrCodeController');
 
+// In routes/qrCodeRoutes.js
+const { generateMonthlyReport } = require('../../controllers/admin/reportController');
+
+router.post('/qrcode/generate-report', verifyAdmin, tenantMiddleware,generateMonthlyReport);
+
 // router.get('/qrcode', verifyAdmin, tenantMiddleware, getQRCode);
 // router.post('/qrcode-generate', verifyAdmin, tenantMiddleware, generateQRCode);
 // router.get('/qrcode/meal-redemptions', verifyAdmin, tenantMiddleware, getDailyMealRedemptions);
