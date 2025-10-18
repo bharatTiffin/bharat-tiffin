@@ -526,6 +526,20 @@ const getDashboardData = async (req, res) => {
             status: "PENDING",
             createdAt: { $gte: startOfMonth, $lte: endOfMonth }
         });
+        const { Bill } = req.models;  // Add Bill model to destructuring
+
+        const totalExpensesThisMonth = await Bill.aggregate([
+            {
+                $match: {
+                    tenantId,
+                    date: { $gte: startOfMonth, $lte: endOfMonth }
+                }
+            },
+            { $group: { _id: null, total: { $sum: "$price" } } }
+        ]);
+
+        const monthlyExpenses = totalExpensesThisMonth.length > 0 ? totalExpensesThisMonth[0].total : 0;
+
 
         // Prepare response
         const responseData = {
@@ -537,7 +551,8 @@ const getDashboardData = async (req, res) => {
             totalRevenue: revenue,
             totalDeliveriesToday,
             missedDeliveriesToday,
-            pendingPaymentsCount
+            pendingPaymentsCount,
+            monthlyExpenses
         };
 
         // Cache response for 10 minutes

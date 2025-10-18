@@ -29,7 +29,7 @@ const getAllCustomers = async (req, res) => {
         // Fetch all users with their credit details and meal plan
         const customers = await User.aggregate([
             {
-                $match: { tenantId: objectIdTenantId } // Convert to ObjectId
+                $match: { tenantId: objectIdTenantId,role: { $in: ["customer", "guest"] } }, // Convert to ObjectId
             },
             {
                 $lookup: {
