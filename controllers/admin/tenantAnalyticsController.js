@@ -103,8 +103,9 @@ const userCall = asyncHandler(async (req, res) => {
       }
     );
   }
+  console.log("phoneNumber: tenant.contact: ",tenant.contact)
   console.log("successfuly call recorded")
-  res.status(200).json({ success: true, message: "User call recorded" });
+  res.status(200).json({ success: true, message: "User call recorded", phoneNumber: tenant.contact });
 });
 
 

@@ -294,5 +294,100 @@ const calculateExpiryDate = (validity) => {
 
 
 
-module.exports = { getAllCustomers, updateCustomerCreditAndPayment };
+const renewCustomerPlan = async (req, res) => {
+  try {
+    console.log("renewCustomerPlan API Hit!!!");
+    const { customerId } = req.body;
+    const tenantId = req.user.tenantId;
+    
+    const { Credit, MealPlan, Payment, User } = req.models;
+    
+    // 1. Get customer's current credit/plan info
+    const credit = await Credit.findOne({ user: customerId, tenantId });
+    if (!credit) {
+      return res.status(404).json({ message: "Customer not found" });
+    }
+    
+    // 2. Get the meal plan details
+    const mealPlan = await MealPlan.findById(credit.mealPlan);
+    if (!mealPlan) {
+      return res.status(404).json({ message: "Meal plan not found" });
+    }
+    
+    // 3. Get user details for payment
+    const user = await User.findById(customerId);
+    
+    // 4. Create payment record automatically (marked as SUCCESS since admin is doing it)
+    const payment = new Payment({
+      tenantId,
+      userId: customerId,
+      guestUserId: customerId,
+      transactionId: `ADMIN_RENEW_${Date.now()}`,
+      amount: mealPlan.price,
+      status: "SUCCESS",
+      name: user.name,
+      contact: user.contact,
+      planDetails: {
+        mealPlanId: mealPlan._id,
+        name: mealPlan.name,
+        type: mealPlan.type,
+        price: mealPlan.price,
+        validity: mealPlan.validity
+      },
+      response: true
+    });
+    await payment.save();
+    
+    // 5. Update credits based on plan type
+    if (mealPlan.type === "Dine In") {
+      // For Dine In: Add new allowances to existing creditBalances
+      const newAllowances = mealPlan.allowances.map(allowance => ({
+        mealType: allowance.mealType,
+        remaining: allowance.quantity
+      }));
+      
+      newAllowances.forEach(newAllowance => {
+        const existingBalance = credit.creditBalances.find(
+          cb => cb.mealType === newAllowance.mealType
+        );
+        if (existingBalance) {
+          existingBalance.remaining += newAllowance.remaining; // ADD to existing
+        } else {
+          credit.creditBalances.push(newAllowance); // Add new meal type
+        }
+      });
+    } else {
+      // For Tiffin System/Custom Plan: Add new credits
+      credit.availableCredits += mealPlan.credits;
+    }
+    
+    // 6. Extend expiry date
+    const newExpiryDate = new Date(credit.mealPlanExpiryDate);
+    newExpiryDate.setDate(newExpiryDate.getDate() + mealPlan.validity);
+    credit.mealPlanExpiryDate = newExpiryDate;
+    credit.mealPlanValidity += mealPlan.validity;
+    
+    await credit.save();
+    
+    // 7. Clear cache
+    // await redisClient.del(`dashboard:${tenantId}`);
+    // await redisClient.del(`userCreditDashboard:${tenantId}`);
+    
+    return res.status(200).json({
+      success: true,
+      message: "Customer plan renewed successfully!",
+      credit,
+      payment
+    });
+    
+  } catch (error) {
+    console.error("Error renewing customer plan:", error);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+
+
+
+module.exports = { renewCustomerPlan,getAllCustomers, updateCustomerCreditAndPayment };
 

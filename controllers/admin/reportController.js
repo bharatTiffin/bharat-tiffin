@@ -1,25 +1,18 @@
 // const PDFDocument = require('pdfkit');
 // const mongoose = require('mongoose');
-// const { ChartJSNodeCanvas } = require('chartjs-node-canvas');
 // const Tenant = require('../../models/superAdmin/Tenants');
+// const axios = require('axios');
 
 // const generateMonthlyReport = async (req, res) => {
 //   try {
 //     console.log("generateMonthlyReport API called....");
-//     console.log("req.body: ", req.body);
-//     console.log("req.user.tenantId: ", req.user.tenantId);
-
 //     const { month, year, monthName, totalEarning, customers } = req.body;
 //     const tenantId = req.user.tenantId;
 //     const { Payment, Bill } = req.models;
 
-//     // ========== FETCH TENANT NAME ==========
 //     const tenantData = await Tenant.findOne({ tenantId: new mongoose.Types.ObjectId(tenantId) });
 //     if (!tenantData) {
-//       return res.status(404).json({
-//         success: false,
-//         message: 'Tenant not found'
-//       });
+//       return res.status(404).json({ success: false, message: 'Tenant not found' });
 //     }
 
 //     const tenantName = tenantData.tenantName;
@@ -32,11 +25,9 @@
 //     for (let i = 5; i >= 0; i--) {
 //       const targetDate = new Date(currentDate);
 //       targetDate.setMonth(currentDate.getMonth() - i);
-
 //       const startDate = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1);
 //       const endDate = new Date(targetDate.getFullYear(), targetDate.getMonth() + 1, 0, 23, 59, 59, 999);
 
-//       // Fetch Revenue
 //       const payments = await Payment.find({
 //         tenantId: new mongoose.Types.ObjectId(tenantId),
 //         status: "SUCCESS",
@@ -44,14 +35,11 @@
 //       });
 //       const totalRevenue = payments.reduce((sum, payment) => sum + payment.amount, 0);
 
-//       // Fetch Expenses
 //       const bills = await Bill.find({
 //         tenantId: new mongoose.Types.ObjectId(tenantId),
 //         date: { $gte: startDate, $lte: endDate }
 //       });
 //       const totalExpenses = bills.reduce((sum, bill) => sum + bill.price, 0);
-
-//       // Calculate Net Profit (always positive or zero for simplicity)
 //       const netProfit = Math.max(0, totalRevenue - totalExpenses);
 
 //       sixMonthsData.push({
@@ -64,12 +52,10 @@
 
 //     console.log('📊 Six Months Data:', sixMonthsData);
 
-//     // ========== GENERATE 3 CHART IMAGES ==========
+//     // ========== GENERATE CHART IMAGES USING QUICKCHART ==========
 //     const width = 480;
 //     const height = 200;
-//     const chartJSNodeCanvas = new ChartJSNodeCanvas({ width, height });
 
-//     // Chart 1: Net Profit (Simple - Green bars only)
 //     const netProfitConfig = {
 //       type: 'bar',
 //       data: {
@@ -78,8 +64,7 @@
 //           label: 'Net Profit',
 //           data: sixMonthsData.map(d => d.netProfit),
 //           backgroundColor: '#10b981',
-//           borderRadius: 6,
-//           borderSkipped: false,
+//           borderRadius: 6
 //         }]
 //       },
 //       options: {
@@ -105,9 +90,7 @@
 //         }
 //       }
 //     };
-//     const netProfitChart = await chartJSNodeCanvas.renderToBuffer(netProfitConfig);
 
-//     // Chart 2: Total Expenses (Red)
 //     const expensesConfig = {
 //       type: 'bar',
 //       data: {
@@ -116,8 +99,7 @@
 //           label: 'Expenses',
 //           data: sixMonthsData.map(d => d.expenses),
 //           backgroundColor: '#ef4444',
-//           borderRadius: 6,
-//           borderSkipped: false,
+//           borderRadius: 6
 //         }]
 //       },
 //       options: {
@@ -143,9 +125,7 @@
 //         }
 //       }
 //     };
-//     const expensesChart = await chartJSNodeCanvas.renderToBuffer(expensesConfig);
 
-//     // Chart 3: Total Revenue (Blue)
 //     const revenueConfig = {
 //       type: 'bar',
 //       data: {
@@ -154,8 +134,7 @@
 //           label: 'Revenue',
 //           data: sixMonthsData.map(d => d.revenue),
 //           backgroundColor: '#6366f1',
-//           borderRadius: 6,
-//           borderSkipped: false,
+//           borderRadius: 6
 //         }]
 //       },
 //       options: {
@@ -181,12 +160,26 @@
 //         }
 //       }
 //     };
-//     const revenueChart = await chartJSNodeCanvas.renderToBuffer(revenueConfig);
+
+//     const quickchartUrl = 'https://quickchart.io/chart';
+//     const [netProfitChart, expensesChart, revenueChart] = await Promise.all([
+//       axios.get(quickchartUrl, {
+//         params: { c: JSON.stringify(netProfitConfig), width, height },
+//         responseType: 'arraybuffer'
+//       }),
+//       axios.get(quickchartUrl, {
+//         params: { c: JSON.stringify(expensesConfig), width, height },
+//         responseType: 'arraybuffer'
+//       }),
+//       axios.get(quickchartUrl, {
+//         params: { c: JSON.stringify(revenueConfig), width, height },
+//         responseType: 'arraybuffer'
+//       })
+//     ]);
 
 //     // ========== GET CURRENT MONTH EXPENSES ==========
 //     const currentMonthStart = new Date(year, month - 1, 1);
 //     const currentMonthEnd = new Date(year, month, 0, 23, 59, 59, 999);
-    
 //     const currentMonthBills = await Bill.find({
 //       tenantId: new mongoose.Types.ObjectId(tenantId),
 //       date: { $gte: currentMonthStart, $lte: currentMonthEnd }
@@ -219,10 +212,7 @@
 
 //     doc.on('error', (err) => {
 //       console.error('PDF generation error:', err);
-//       res.status(500).json({
-//         success: false,
-//         message: 'PDF generation failed'
-//       });
+//       res.status(500).json({ success: false, message: 'PDF generation failed' });
 //     });
 
 //     // ========== HEADER SECTION ==========
@@ -356,77 +346,37 @@
 
 //     doc.moveDown(4);
 
-//     // ========== NET PROFIT CHART WITH DATA ==========
+//     // ========== NET PROFIT CHART ==========
 //     const chart1Y = doc.y;
 //     doc.fontSize(14)
 //       .fillColor('#1e293b')
 //       .font('Helvetica-Bold')
 //       .text('NET PROFIT ANALYSIS', 40, chart1Y)
 //       .moveDown(0.3);
-    
-//     doc.image(netProfitChart, 57, doc.y, { width: 480, height: 200 });
+
+//     doc.image(Buffer.from(netProfitChart.data), 57, doc.y, { width: 480, height: 200 });
 //     doc.moveDown(12);
 
-//     // Month-by-month Net Profit data
-//     // doc.fontSize(9)
-//     //   .fillColor('#475569')
-//     //   .font('Helvetica');
-    
-//     // let dataText = '';
-//     // sixMonthsData.forEach((data, idx) => {
-//     //   dataText += `${data.month}: Rs ${data.netProfit.toLocaleString()}`;
-//     //   if (idx < sixMonthsData.length - 1) dataText += '  |  ';
-//     // });
-//     // doc.text(dataText, 40, doc.y, { align: 'center', width: 515 });
-//     // doc.moveDown(1.5);
-
-//     // ========== EXPENSES CHART WITH DATA ==========
+//     // ========== EXPENSES CHART ==========
 //     doc.fontSize(14)
 //       .fillColor('#1e293b')
 //       .font('Helvetica-Bold')
 //       .text('EXPENSE ANALYSIS', 40, doc.y)
 //       .moveDown(0.3);
-    
-//     doc.image(expensesChart, 57, doc.y, { width: 480, height: 200 });
+
+//     doc.image(Buffer.from(expensesChart.data), 57, doc.y, { width: 480, height: 200 });
 //     doc.moveDown(10.5);
 
-//     // Month-by-month Expenses data
-//     // doc.fontSize(9)
-//     //   .fillColor('#475569')
-//     //   .font('Helvetica');
-    
-//     // dataText = '';
-//     // sixMonthsData.forEach((data, idx) => {
-//     //   dataText += `${data.month}: Rs ${data.expenses.toLocaleString()}`;
-//     //   if (idx < sixMonthsData.length - 1) dataText += '  |  ';
-//     // });
-//     // doc.text(dataText, 40, doc.y, { align: 'center', width: 515 });
-//     // doc.moveDown(2);
-
-//     // ========== REVENUE CHART WITH DATA (NEW PAGE) ==========
+//     // ========== REVENUE CHART (NEW PAGE) ==========
 //     doc.addPage();
-    
 //     doc.fontSize(14)
 //       .fillColor('#1e293b')
 //       .font('Helvetica-Bold')
 //       .text('REVENUE ANALYSIS', 40, 50)
 //       .moveDown(0.3);
-    
-//     doc.image(revenueChart, 57, doc.y, { width: 480, height: 200 });
-//     doc.moveDown(14);
 
-//     // Month-by-month Revenue data
-//     // doc.fontSize(9)
-//     //   .fillColor('#475569')
-//     //   .font('Helvetica');
-    
-//     // dataText = '';
-//     // sixMonthsData.forEach((data, idx) => {
-//     //   dataText += `${data.month}: Rs ${data.revenue.toLocaleString()}`;
-//     //   if (idx < sixMonthsData.length - 1) dataText += '  |  ';
-//     // });
-//     // doc.text(dataText, 40, doc.y, { align: 'center', width: 515 });
-//     // doc.moveDown(2);
+//     doc.image(Buffer.from(revenueChart.data), 57, doc.y, { width: 480, height: 200 });
+//     doc.moveDown(14);
 
 //     // ========== CUSTOMER TABLE ==========
 //     doc.fontSize(16)
@@ -467,13 +417,10 @@
 
 //     doc.text('Name', xPos + 5, tableTop + 10, { width: colWidths.name - 10 });
 //     xPos += colWidths.name;
-
 //     doc.text('Plan', xPos + 5, tableTop + 10, { width: colWidths.plan - 10 });
 //     xPos += colWidths.plan;
-
 //     doc.text('Start', xPos + 5, tableTop + 10, { width: colWidths.start - 10 });
 //     xPos += colWidths.start;
-
 //     doc.text('End', xPos + 5, tableTop + 10, { width: colWidths.end - 10 });
 //     xPos += colWidths.end;
 
@@ -572,6 +519,8 @@
 // };
 
 // module.exports = { generateMonthlyReport };
+
+
 const PDFDocument = require('pdfkit');
 const mongoose = require('mongoose');
 const Tenant = require('../../models/superAdmin/Tenants');
@@ -759,6 +708,94 @@ const generateMonthlyReport = async (req, res) => {
       date: { $gte: currentMonthStart, $lte: currentMonthEnd }
     });
     const currentMonthExpenses = currentMonthBills.reduce((sum, bill) => sum + bill.price, 0);
+    // Get repeated customers for this month
+// const repeatedCustomers = await Payment.aggregate([
+//   {
+//     $match: {
+//       tenantId: new mongoose.Types.ObjectId(tenantId),
+//       status: "SUCCESS",
+//       createdAt: { $gte: currentMonthStart, $lte: currentMonthEnd }
+//     }
+//   },
+//   {
+//     $group: {
+//       _id: "$userId",
+//       paymentCount: { $sum: 1 },
+//       totalSpent: { $sum: "$amount" },
+//       customerName: { $first: "$name" }
+//     }
+//   },
+//   {
+//     $match: {
+//       paymentCount: { $gt: 1 } // More than 1 payment = repeated
+//     }
+//   },
+//   {
+//     $sort: { paymentCount: -1 }
+//   }
+// ]);
+
+// const repeatedCustomersCount = repeatedCustomers.length;
+// console.log('Repeated Customers:', repeatedCustomersCount);
+
+// Get repeated customers for this month (only ACTIVE customers)
+const repeatedCustomers = await Payment.aggregate([
+  {
+    $match: {
+      tenantId: new mongoose.Types.ObjectId(tenantId),
+      status: "SUCCESS",
+      createdAt: { $gte: currentMonthStart, $lte: currentMonthEnd }
+    }
+  },
+  {
+    $group: {
+      _id: "$userId",
+      paymentCount: { $sum: 1 },
+      totalSpent: { $sum: "$amount" },
+      customerName: { $first: "$name" }
+    }
+  },
+  {
+    $match: {
+      paymentCount: { $gt: 1 } // More than 1 payment = repeated
+    }
+  },
+  {
+    $lookup: {
+      from: "credits", // Join with Credit collection
+      let: { userId: "$_id" },
+      pipeline: [
+        {
+          $match: {
+            $expr: {
+              $and: [
+                { $eq: ["$user", "$$userId"] },
+                { $eq: ["$tenantId", new mongoose.Types.ObjectId(tenantId)] }
+              ]
+            }
+          }
+        }
+      ],
+      as: "creditInfo"
+    }
+  },
+  {
+    $unwind: "$creditInfo" // Flatten the credit info
+  },
+  {
+    $match: {
+      // Only include if plan is still ACTIVE (not expired)
+      "creditInfo.mealPlanExpiryDate": { $gte: new Date() }
+    }
+  },
+  {
+    $sort: { paymentCount: -1 }
+  }
+]);
+
+const repeatedCustomersCount = repeatedCustomers.length;
+console.log('Active Repeated Customers:', repeatedCustomersCount);
+
     const currentMonthNetProfit = totalEarning - currentMonthExpenses;
 
     console.log('💰 Current Month Expenses:', currentMonthExpenses);
@@ -899,14 +936,87 @@ const generateMonthlyReport = async (req, res) => {
       });
 
     // Members & Avg Revenue Row
-    const avgY = cardY + cardHeight + 12;
+    // const avgY = cardY + cardHeight + 12;
+
+    
+    // Members & Avg Revenue Row
+const avgY = cardY + cardHeight + 12;
+doc.roundedRect(55, avgY, (boxWidth - 30) / 2 - 6, 38, 6)
+  .fillOpacity(0.25)
+  .fillAndStroke("#ffffff", "#ffffff")
+  .fill();
+
+const avgRevenue = customers.length > 0 ? Math.round(totalEarning / customers.length) : 0;
+doc.fontSize(10)
+  .fillColor("#ffffff")
+  .font("Helvetica-Bold")
+  .text(`Total Members: ${customers.length}`, 65, avgY + 8);
+
+doc.fontSize(10)
+  .fillColor("#ffffff")
+  .font("Helvetica-Bold")
+  .text(`Avg Revenue per Member: ₹${avgRevenue.toLocaleString()}`, 65, avgY + 22);
+
+// Repeated Customers Card (NEW)
+// const repeatCardX = 55 + (boxWidth - 30) / 2 + 6;
+// doc.roundedRect(repeatCardX, avgY, (boxWidth - 30) / 2 - 6, 38, 6)
+//   .fillOpacity(0.25)
+//   .fillAndStroke("#ffffff", "#ffffff")
+//   .fill();
+
+// doc.fontSize(10)
+//   .fillColor("#ffffff")
+//   .font("Helvetica-Bold")
+//   .text(`Repeat Customers: ${repeatedCustomersCount}`, repeatCardX + 10, avgY + 8);
+
+// doc.fontSize(10)
+//   .fillColor("#10b981")
+//   .font("Helvetica-Bold")
+//   .text(`${customers.length > 0 ? Math.round((repeatedCustomersCount / customers.length) * 100) : 0}% Retention`, repeatCardX + 10, avgY + 22);
+// Repeated Customers Card (NEW)
+// const repeatCardX = 55 + (boxWidth - 30) / 2 + 6;
+// doc.roundedRect(repeatCardX, avgY, (boxWidth - 30) / 2 - 6, 38, 6)
+//   .fillOpacity(0.25)
+//   .fillAndStroke("#ffffff", "#ffffff")
+//   .fill();
+
+// doc.fontSize(10)
+//   // .fillColor("#0c1016ff")  // ✅ DARK SLATE - highly visible
+//   .fillColor("#ffffff")
+//   .font("Helvetica-Bold")
+//   .text(`Repeat Customers: ${repeatedCustomersCount}`, repeatCardX + 10, avgY + 8);
+
+// doc.fontSize(10)
+//   .fillColor("#07df35ff")  // ✅ DARKER GREEN - much better visibility
+//   .font("Helvetica-Bold")
+//   .text(`${customers.length > 0 ? Math.round((repeatedCustomersCount / customers.length) * 100) : 0}% Retention`, repeatCardX + 10, avgY + 22);
+
+// Repeated Customers Card (NEW)
+const repeatCardX = 55 + (boxWidth - 30) / 2 + 6;
+doc.roundedRect(repeatCardX, avgY, (boxWidth - 30) / 2 - 6, 38, 6)
+  .fillOpacity(0.25)
+  .fillAndStroke("#ffffff", "#ffffff")
+  .fill()
+  .fillOpacity(1);  // ✅ RESET OPACITY TO 100%!
+
+doc.fontSize(10)
+  .fillColor("#1e293b")  // Dark color
+  .font("Helvetica-Bold")
+  .text(`Repeat Customers: ${repeatedCustomersCount}`, repeatCardX + 10, avgY + 8);
+
+doc.fontSize(10)
+  .fillColor("#059669")  // Dark green
+  .font("Helvetica-Bold")
+  .text(`${customers.length > 0 ? Math.round((repeatedCustomersCount / customers.length) * 100) : 0}% Retention`, repeatCardX + 10, avgY + 22);
+
+
     doc.roundedRect(55, avgY, boxWidth - 30, 38, 6)
       .fillOpacity(0.25)
       .fillAndStroke('#ffffff', '#ffffff')
       .fill()
       .fillOpacity(1);
 
-    const avgRevenue = customers.length > 0 ? Math.round(totalEarning / customers.length) : 0;
+    // const avgRevenue = customers.length > 0 ? Math.round(totalEarning / customers.length) : 0;
 
     doc.fontSize(10)
       .fillColor('#ffffff')

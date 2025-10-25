@@ -610,37 +610,6 @@ const getDeliveryDetails = async (req, res) => {
   }
 };
 
-
-//Testing done working
-// const optOutMeal = async (req, res) => {
-//   try {
-//       const customerId = req.user.id;
-//       const {tenantId} = req.user;
-
-//       // const cacheKey = `mealOptOuts:${tenantId}`;
-//       // await redisClient.del(cacheKey);
-//       // console.log(`Deleted cache for tenant: ${tenantId}`);
-
-//       const { date } = req.body;  // Get customer ID, date, and reason from request
-//       const MealOptOut = req.dbConnection.model("MealOptOut", MealOptOutSchema);
-//       // Check if the customer has already opted out for this day
-//       const existingOptOut = await MealOptOut.findOne({ customer: customerId, date: date,tenantId });
-
-//       if (existingOptOut) {
-//           return res.status(400).json({ message: 'Already opted out for this meal' });
-//       }
-
-//       const optOutRecord = new MealOptOut({ customer: customerId, date,tenantId });
-//       await optOutRecord.save();
-
-//       return res.status(200).json({ message: 'Successfully opted out of meal for today' });
-//   } catch (error) {
-//       console.error(error);
-//       return res.status(500).json({ message: 'Server error' });
-//   }
-// };
-
-
 const optOutMeal = async (req, res) => {
   try {
     const customerId = req.user.id;
@@ -949,7 +918,7 @@ const getAllMealPlans2 = async (req, res) => {
     const data = { success: true, data: mealPlans }; // Ensure response matches API format
     // await redisClient.set(cacheKey, JSON.stringify(data), { EX: 600 });
 
-    res.status(200).json({ success: true, data: mealPlans });
+    res.status(200).json({ success: true, data: mealPlans,tenantId });
   } catch (error) {
     console.error('Error fetching meal plans:', error);
     res.status(500).json({ success: false, message: 'Server error while fetching meal plans' });
