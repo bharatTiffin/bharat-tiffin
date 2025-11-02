@@ -318,12 +318,68 @@ const getQRCode = async (req, res) => {
 
 
 // Toggle QR Scanner Status
+// const toggleUserQRScanner = async (req, res) => {
+//   try {
+//     const { userId } = req.body;
+//     const adminTenantId = req.user.tenantId;
+
+//     console.log('🔄 Toggling QR scanner for user:', userId);
+
+//     if (!userId) {
+//       return res.status(400).json({
+//         success: false,
+//         message: 'User ID is required'
+//       });
+//     }
+
+//     // ✅ FIX: Get User model from req.models (tenant-specific)
+//     const { User } = req.models;
+
+//     // Find user and ensure they belong to the same tenant
+//     const user = await User.findOne({
+//       _id: userId,
+//       tenantId: adminTenantId
+//     });
+
+//     if (!user) {
+//       return res.status(404).json({
+//         success: false,
+//         message: 'User not found or does not belong to your organization'
+//       });
+//     }
+
+//     // Toggle the scanner status
+//     user.isQRScannerActive = !user.isQRScannerActive;
+//     await user.save();
+
+//     console.log(`✅ QR Scanner ${user.isQRScannerActive ? 'activated' : 'deactivated'} for user ${user.name}`);
+
+//     return res.status(200).json({
+//       success: true,
+//       message: `QR Scanner ${user.isQRScannerActive ? 'activated' : 'deactivated'} successfully`,
+//       data: {
+//         userId: user._id,
+//         isQRScannerActive: user.isQRScannerActive
+//       }
+//     });
+
+//   } catch (error) {
+//     console.error('❌ Error toggling QR scanner:', error);
+//     return res.status(500).json({
+//       success: false,
+//       message: 'Failed to toggle QR scanner status'
+//     });
+//   }
+// };
+
 const toggleUserQRScanner = async (req, res) => {
   try {
     const { userId } = req.body;
     const adminTenantId = req.user.tenantId;
+    const { User } = req.models; // Get User model from tenant-specific models
 
     console.log('🔄 Toggling QR scanner for user:', userId);
+    console.log("Hi working on the toggleserqrscanner:",req.body);
 
     if (!userId) {
       return res.status(400).json({
@@ -332,10 +388,7 @@ const toggleUserQRScanner = async (req, res) => {
       });
     }
 
-    // ✅ FIX: Get User model from req.models (tenant-specific)
-    const { User } = req.models;
-
-    // Find user and ensure they belong to the same tenant
+    // Find the user to get their current scanner status
     const user = await User.findOne({
       _id: userId,
       tenantId: adminTenantId
@@ -348,18 +401,27 @@ const toggleUserQRScanner = async (req, res) => {
       });
     }
 
-    // Toggle the scanner status
-    user.isQRScannerActive = !user.isQRScannerActive;
-    await user.save();
+    // Atomically find the user and update the isQRScannerActive field by toggling its current value
+    const updatedUser = await User.findByIdAndUpdate(
+      userId,
+      // Use a pipeline to toggle the boolean field based on its current value
+      [{ $set: { isQRScannerActive: { $not: "$isQRScannerActive" } } }],
+      { new: true } // 'new: true' returns the document after the update
+    );
+    
+    if (!updatedUser) {
+        // This case handles if the user was deleted between the find and update operations
+        return res.status(404).json({ success: false, message: 'User not found during update.'});
+    }
 
-    console.log(`✅ QR Scanner ${user.isQRScannerActive ? 'activated' : 'deactivated'} for user ${user.name}`);
+    console.log(`✅ QR Scanner ${updatedUser.isQRScannerActive ? 'activated' : 'deactivated'} for user ${updatedUser.name}`);
 
     return res.status(200).json({
       success: true,
-      message: `QR Scanner ${user.isQRScannerActive ? 'activated' : 'deactivated'} successfully`,
+      message: `QR Scanner ${updatedUser.isQRScannerActive ? 'activated' : 'deactivated'} successfully`,
       data: {
-        userId: user._id,
-        isQRScannerActive: user.isQRScannerActive
+        userId: updatedUser._id,
+        isQRScannerActive: updatedUser.isQRScannerActive
       }
     });
 
