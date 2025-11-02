@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+// const User = require("../../models/stateSpecific/User");
+
 
 const generateQRCode = async (req, res) => {
   try {
@@ -315,8 +317,67 @@ const getQRCode = async (req, res) => {
 };
 
 
+// Toggle QR Scanner Status
+const toggleUserQRScanner = async (req, res) => {
+  try {
+    const { userId } = req.body;
+    const adminTenantId = req.user.tenantId;
+
+    console.log('🔄 Toggling QR scanner for user:', userId);
+
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: 'User ID is required'
+      });
+    }
+
+    // ✅ FIX: Get User model from req.models (tenant-specific)
+    const { User } = req.models;
+
+    // Find user and ensure they belong to the same tenant
+    const user = await User.findOne({
+      _id: userId,
+      tenantId: adminTenantId
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found or does not belong to your organization'
+      });
+    }
+
+    // Toggle the scanner status
+    user.isQRScannerActive = !user.isQRScannerActive;
+    await user.save();
+
+    console.log(`✅ QR Scanner ${user.isQRScannerActive ? 'activated' : 'deactivated'} for user ${user.name}`);
+
+    return res.status(200).json({
+      success: true,
+      message: `QR Scanner ${user.isQRScannerActive ? 'activated' : 'deactivated'} successfully`,
+      data: {
+        userId: user._id,
+        isQRScannerActive: user.isQRScannerActive
+      }
+    });
+
+  } catch (error) {
+    console.error('❌ Error toggling QR scanner:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to toggle QR scanner status'
+    });
+  }
+};
+
+
+
+
 module.exports = {
   getQRCode,
   generateQRCode,
-  getDailyMealRedemptions
+  getDailyMealRedemptions,
+  toggleUserQRScanner
 };

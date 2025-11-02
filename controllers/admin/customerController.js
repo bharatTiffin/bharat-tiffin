@@ -63,6 +63,10 @@ const getAllCustomers = async (req, res) => {
                 $project: {
                     name: 1,
                     email: 1,
+                    // isQRScannerActive: 1,
+                    isQRScannerActive: { 
+                      $ifNull: ['$isQRScannerActive', true] 
+                    },
                     availableCredits: '$creditDetails.availableCredits',
                     usedCredits: '$creditDetails.usedCredits',
                     mealPlanName: '$mealPlanDetails.name',
@@ -93,7 +97,7 @@ const getAllCustomers = async (req, res) => {
         // });
 
         // console.log("👀 Found Customers:", customers);
-
+        console.log("customers: ",customers);
         res.status(200).json(customers);  // Return the data as a JSON response
     } catch (error) {
         console.error('❌ Error fetching customers:', error);
@@ -101,86 +105,6 @@ const getAllCustomers = async (req, res) => {
     }
 };
 
-
-// const updateCustomerCreditAndPayment = async (req, res) => {
-//   console.log("🔄 Updating customer credit and payment...");
-//   const { Credit, Payment } = req.models;
-//   const { paymentId, newCredits, newValidity, newPrice } = req.body;
-//   const { tenantId } = req.user;
-
-//   console.log("Data received for update:", {
-//     paymentId,
-//     newCredits,
-//     newValidity,
-//     newPrice,
-//     tenantId
-//   });
-
-//   // Validate paymentId
-//   if (!mongoose.Types.ObjectId.isValid(paymentId)) {
-//     console.log("❌ Invalid Payment ID format:", paymentId)
-//     return res.status(400).json({ message: "Invalid Payment ID format" });
-//   }
-
-//   const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
-//   const objectIdPaymentId = new mongoose.Types.ObjectId(paymentId);
-
-//   console.log("🔍 Received Tenant ID:", tenantId, "Type:", typeof tenantId);
-//   try {
-//     console.log("fetching payment")
-//     console.log("objectIdPaymentId: ",objectIdPaymentId);
-//     console.log("objectIdTenantId: ",objectIdTenantId);
-//     // ✅ Fetch Payment document
-//     const paymentDoc = await Payment.findOne({
-//       _id: objectIdPaymentId,
-//       tenantId: objectIdTenantId
-//     });
-
-//     if (!paymentDoc) {
-//       console.log("❌ Payment record not found:", paymentId);
-//       return res.status(404).json({ message: "Payment record not found" });
-//     }
-
-//     const userId = paymentDoc.userId;
-//     if (!userId) {
-//       console.log("❌ Payment does not have a userId associated:", paymentId);
-//       return res.status(400).json({ message: "Payment does not have a userId associated" });
-//     }
-
-//     // ✅ Update Credit document for the user
-//     const updatedCredit = await Credit.findOneAndUpdate(
-//       { user: userId, tenantId: objectIdTenantId },
-//       {
-//         availableCredits: newCredits,
-//         mealPlanValidity: newValidity,
-//       },
-//       { new: true }
-//     );
-
-//     if (!updatedCredit) {
-//       console.log("❌ Credit record not found for user:", userId);
-//       return res.status(404).json({ message: "Credit record not found for this user" });
-//     }
-
-//     // ✅ Update Payment document itself
-//     paymentDoc.amount = newPrice;
-//     await paymentDoc.save();
-
-//     console.log("Everything is safe till now!");
-//     console.log("🔄 Updated Credit:", updatedCredit);
-//     console.log("🔄 Updated Payment:", paymentDoc);
-
-//     return res.status(200).json({
-//       message: "Credit and Payment updated successfully",
-//       credit: updatedCredit,
-//       payment: paymentDoc,
-//     });
-
-//   } catch (error) {
-//     console.error("❌ Error updating credit and payment:", error);
-//     res.status(500).json({ message: "Internal Server Error" });
-//   }
-// };
 
 const updateCustomerCreditAndPayment = async (req, res) => {
   try {
@@ -539,6 +463,10 @@ const getRepeatedCustomers = async (req, res) => {
         $project: {
           name: 1,
           email: 1,
+          // isQRScannerActive: 1,
+          isQRScannerActive: { 
+            $ifNull: ['$isQRScannerActive', true] 
+          },
           availableCredits: '$creditDetails.availableCredits',
           usedCredits: '$creditDetails.usedCredits',
           mealPlanName: '$mealPlanDetails.name',
@@ -605,8 +533,100 @@ const getRepeatedCustomers = async (req, res) => {
   }
 };
 
+const updateCustomerValidity = async (req, res) => {
+  try {
+    console.log("req.body: ",req.body);
+    const { userId, daysToAdd } = req.body; // daysToAdd can be positive or negative
+    const tenantId = req.user.tenantId;
+    const { Credit, User } = req.models;
+
+    // Validate inputs
+    if (!userId) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'User ID is required' 
+      });
+    }
+
+    if (daysToAdd === undefined || daysToAdd === null) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Days to add is required' 
+      });
+    }
+
+    // Convert to ObjectId
+    const objectIdUserId = new mongoose.Types.ObjectId(userId);
+    const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
+
+    // Find the credit record
+    const credit = await Credit.findOne({
+      user: objectIdUserId,
+      tenantId: objectIdTenantId
+    });
+
+    if (!credit) {
+      return res.status(404).json({ 
+        success: false, 
+        message: 'Customer credit record not found' 
+      });
+    }
+
+    // Check if customer has an active meal plan
+    if (!credit.mealPlanExpiryDate) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Customer does not have an active meal plan expiry date' 
+      });
+    }
+
+    // Update only mealPlanExpiryDate by adding/subtracting days
+    const currentExpiry = new Date(credit.mealPlanExpiryDate);
+    const newExpiry = new Date(currentExpiry);
+    newExpiry.setDate(newExpiry.getDate() + daysToAdd);
+
+    // Update the expiry date
+    credit.mealPlanExpiryDate = newExpiry;
+    
+    // Save the updated credit
+    await credit.save();
+
+    // Get user details for response
+    const user = await User.findById(objectIdUserId).select('name email');
+
+    console.log('✅ Customer validity updated:', {
+      userId: user._id,
+      userName: user.name,
+      daysChanged: daysToAdd,
+      oldExpiryDate: currentExpiry,
+      newExpiryDate: credit.mealPlanExpiryDate
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `Validity ${daysToAdd > 0 ? 'increased' : 'decreased'} by ${Math.abs(daysToAdd)} days`,
+      data: {
+        userId: user._id,
+        userName: user.name,
+        userEmail: user.email,
+        mealPlanExpiryDate: credit.mealPlanExpiryDate,
+        daysChanged: daysToAdd,
+        availableCredits: credit.availableCredits,
+        creditBalances: credit.creditBalances
+      }
+    });
+
+  } catch (error) {
+    console.error('❌ Error updating customer validity:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update customer validity',
+      error: error.message
+    });
+  }
+};
 
 
 
-module.exports = { getRepeatedCustomers,renewCustomerPlan,getAllCustomers, updateCustomerCreditAndPayment };
+module.exports = { updateCustomerValidity,getRepeatedCustomers,renewCustomerPlan,getAllCustomers, updateCustomerCreditAndPayment };
 

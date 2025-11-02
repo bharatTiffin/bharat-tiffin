@@ -450,16 +450,156 @@ const { Expo } = require('expo-server-sdk');
 require('dotenv').config();
 const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
 
+// const scanQRCode = async (req, res) => {
+//   try {
+//     const { tenantId } = req.params; // From QR URL: /user/scan/{tenantId}
+//     const userId = req.user.id;
+//     const userTenantId = req.user.tenantId;
+    
+//     console.log('🔍 User scanning QR code...');
+//     console.log('QR Tenant ID:', tenantId);
+//     console.log('User Tenant ID:', userTenantId);
+
+//     const user = await User.findOne({ 
+//       _id: userId, 
+//       tenantId: tenantId 
+//     });
+
+//     if (!user) {
+//       return res.status(404).json({
+//         success: false,
+//         message: 'User not found'
+//       });
+//     }
+
+//        // Check QR scanner status
+//     if (!user.isQRScannerActive) {
+//       return res.status(403).json({
+//         success: false,
+//         message: 'Your QR scanner has been deactivated by admin. Please contact support.',
+//         errorCode: 'QR_SCANNER_INACTIVE'
+//       });
+//     }
+    
+//     // Validate tenant IDs match
+//     if (tenantId !== userTenantId.toString()) {
+//       return res.status(403).json({
+//         success: false,
+//         message: 'QR code does not belong to your organization'
+//       });
+//     }
+
+//     // Get models
+//     const { QRCode, Credit, MealPlan } = req.models;
+    
+//     // Validate QR code exists and is active
+//     const qrCode = await QRCode.findOne({ 
+//       tenantId: new mongoose.Types.ObjectId(tenantId),
+//       isActive: true,
+//       validDate: { $gte: new Date() }
+//     });
+    
+//     if (!qrCode) {
+//       return res.status(404).json({
+//         success: false,
+//         message: 'QR code is invalid, expired, or not found'
+//       });
+//     }
+
+//     // Get user's credit details
+//     const userCredit = await Credit.findOne({ 
+//       user: new mongoose.Types.ObjectId(userId), 
+//       tenantId: new mongoose.Types.ObjectId(tenantId) 
+//     }).populate({
+//       path: 'mealPlan',
+//       model: MealPlan,
+//       select: 'name type'
+//     });
+
+//     if (!userCredit || !userCredit.mealPlan) {
+//       return res.status(404).json({
+//         success: false,
+//         message: 'No active meal plan found for your account'
+//       });
+//     }
+
+//     // ONLY handle Dine In plans
+//     if (userCredit.mealPlan.type !== 'Dine In') {
+//       return res.status(400).json({
+//         success: false,
+//         message: 'QR code scanning is only available for Dine In plans'
+//       });
+//     }
+
+//     // Show ALL meal types (even with 0 remaining) - NO FILTER!
+//     const availableOptions = userCredit.creditBalances;
+
+//     // Check if user has ANY credits at all
+//     const totalCredits = availableOptions.reduce(
+//       (sum, balance) => sum + balance.remaining, 0
+//     );
+
+//     if (totalCredits === 0) {
+//       return res.status(400).json({
+//         success: false,
+//         message: 'You have no meal credits remaining'
+//       });
+//     }
+
+//     // Return response for Dine In users only
+//     return res.status(200).json({
+//       success: true,
+//       data: {
+//         qrCodeId: qrCode._id,
+//         mealPlanName: userCredit.mealPlan.name,
+//         planType: userCredit.mealPlan.type,
+//         availableOptions: availableOptions  // Shows ALL meal types including 0
+//       }
+//     });
+    
+//   } catch (error) {
+//     console.error('❌ Error scanning QR code:', error);
+//     return res.status(500).json({
+//       success: false,
+//       message: 'Failed to process QR code scan'
+//     });
+//   }
+// };
 const scanQRCode = async (req, res) => {
   try {
-    const { tenantId } = req.params; // From QR URL: /user/scan/{tenantId}
+    const { tenantId } = req.params;
     const userId = req.user.id;
     const userTenantId = req.user.tenantId;
-    
+
     console.log('🔍 User scanning QR code...');
     console.log('QR Tenant ID:', tenantId);
     console.log('User Tenant ID:', userTenantId);
-    
+
+    // ✅ STEP 1: Check user and QR scanner status
+    // const User = require("../../models/stateSpecific/User");
+    const { User } = req.models;
+
+    const user = await User.findOne({
+      _id: userId,
+      tenantId: tenantId
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    // ✅ STEP 2: Check QR scanner status
+    if (!user.isQRScannerActive) {
+      return res.status(403).json({
+        success: false,
+        message: 'Your QR scanner has been deactivated by admin. Please contact support.',
+        errorCode: 'QR_SCANNER_INACTIVE'
+      });
+    }
+
     // Validate tenant IDs match
     if (tenantId !== userTenantId.toString()) {
       return res.status(403).json({
@@ -470,14 +610,14 @@ const scanQRCode = async (req, res) => {
 
     // Get models
     const { QRCode, Credit, MealPlan } = req.models;
-    
+
     // Validate QR code exists and is active
-    const qrCode = await QRCode.findOne({ 
+    const qrCode = await QRCode.findOne({
       tenantId: new mongoose.Types.ObjectId(tenantId),
       isActive: true,
       validDate: { $gte: new Date() }
     });
-    
+
     if (!qrCode) {
       return res.status(404).json({
         success: false,
@@ -486,9 +626,9 @@ const scanQRCode = async (req, res) => {
     }
 
     // Get user's credit details
-    const userCredit = await Credit.findOne({ 
-      user: new mongoose.Types.ObjectId(userId), 
-      tenantId: new mongoose.Types.ObjectId(tenantId) 
+    const userCredit = await Credit.findOne({
+      user: new mongoose.Types.ObjectId(userId),
+      tenantId: new mongoose.Types.ObjectId(tenantId)
     }).populate({
       path: 'mealPlan',
       model: MealPlan,
@@ -510,7 +650,7 @@ const scanQRCode = async (req, res) => {
       });
     }
 
-    // Show ALL meal types (even with 0 remaining) - NO FILTER!
+    // Show ALL meal types
     const availableOptions = userCredit.creditBalances;
 
     // Check if user has ANY credits at all
@@ -525,17 +665,16 @@ const scanQRCode = async (req, res) => {
       });
     }
 
-    // Return response for Dine In users only
     return res.status(200).json({
       success: true,
       data: {
         qrCodeId: qrCode._id,
         mealPlanName: userCredit.mealPlan.name,
         planType: userCredit.mealPlan.type,
-        availableOptions: availableOptions  // Shows ALL meal types including 0
+        availableOptions: availableOptions
       }
     });
-    
+
   } catch (error) {
     console.error('❌ Error scanning QR code:', error);
     return res.status(500).json({

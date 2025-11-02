@@ -21,6 +21,10 @@ const UserSchema = new mongoose.Schema({
             return this.role === "customer" || this.role === "delivery";
         },
     },
+    isQRScannerActive: {
+        type: Boolean,
+        default: true  // Default to active for new users
+    },
     showTiffinModal: { type: [String], default: [] }, // Stores delivery IDs
     latitude: { type: Number, default: null },
     longitude: { type: Number, default: null },
