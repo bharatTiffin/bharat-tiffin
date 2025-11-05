@@ -72,6 +72,7 @@ const paymentRoutes = require("./routes/admin/paymentRoutes")
 const imageRoutes = require("./routes/admin/imageRoutes")
 const qrCodeRoutes = require("./routes/admin/qrCode")
 const adminAnnouncementRoutes = require('./routes/admin/announcementRoutes');
+const adminReviewRoutes = require('./routes/admin/reviewRoutes');
 
 //Admin Routes
 app.use('/api/admin', adminauthRoutes);  // Admin Authentication (Register & Login)
@@ -85,6 +86,7 @@ app.use('/api/admin', dashboardRoutes);  // Admin Dashboard Data
 app.use('/api/admin', paymentRoutes);  // Admin Dashboard Data
 app.use('/api/admin', imageRoutes);  // Admin imageRoutes
 app.use('/api/admin', qrCodeRoutes);  // Admin QR Code
+app.use('/api/admin', adminReviewRoutes);  // Admin Reviews
 app.use('/api/admin', adminAnnouncementRoutes); // Admin Announcement
 // -----------------------------------------------------------------------
 
@@ -101,6 +103,7 @@ const userMailRoute = require('./routes/user/emailRoute');
 const tenantAnalyticsRoutes = require("./routes/user/tenantAnalyticsRoutes")
 const qrRoutes = require("./routes/user/qrCodeRoutes")
 const customerAnnouncementRoutes = require('./routes/user/announcementRoutes')
+const reviewRoutes = require('./routes/user/reviewRoutes')
 
 //User Routes
 app.use('/api/user', userauthRoutes);  // User Authentication (Register & Login)
@@ -109,6 +112,7 @@ app.use('/api/user', userMealPurchaseRoutes);  // MealPlanPurchase
 app.use('/api/user', userdeliveryRoute);  // Deliveiresget
 app.use('/api/user', userMailRoute);  // Send Mail
 app.use('/api/user', qrRoutes);  // User QR Code
+app.use('/api/user', reviewRoutes);  // User Review 
 app.use('/api/user', customerAnnouncementRoutes);
 app.use('/api/user/payment', userPaymentRoute);  // Payment
 app.use('/api/analytics', tenantAnalyticsRoutes);  // analytics

@@ -113,7 +113,7 @@ exports.login = async (req, res) => {
 
         // 🔹 Step 2: Generate JWT Token
         const guestToken = jwt.sign(
-            { email, id: guestUser.userId, guestUserId:guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
+            { name:guestUser.name ,email, id: guestUser.userId, guestUserId:guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
             process.env.JWT_SECRET,
             // { expiresIn: "12h" }
         );

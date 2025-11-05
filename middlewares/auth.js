@@ -29,7 +29,7 @@ exports.auth = async (req, res, next) => {
         try{
             console.log("Trying to verify the token")
             const decode =  jwt.verify(token, process.env.JWT_SECRET);
-            console.log("verfied successfully!")
+            console.log("verfied successfully!");
             
             // console.log(decode);
             req.user = decode;
