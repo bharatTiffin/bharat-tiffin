@@ -314,6 +314,225 @@ const renewCustomerPlan = async (req, res) => {
 
 //repeated customer
 // New function: Get repeated customers with full details
+// const getRepeatedCustomers = async (req, res) => {
+//   try {
+//     const { month, year } = req.body; // Optional: for custom month/year, defaults to current
+//     const tenantId = req.user.tenantId; // From auth middleware
+//     const { Payment, User, Credit, MealPlan } = req.models;
+
+//     // Validate tenantId
+//     if (!mongoose.Types.ObjectId.isValid(tenantId)) {
+//       return res.status(400).json({ message: 'Invalid Tenant ID format' });
+//     }
+//     const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
+
+//     // Cache key (include month/year if provided for specificity)
+//     // const cacheKey = `repeatedCustomers_${tenantId}_${year || new Date().getFullYear()}_${month || (new Date().getMonth() + 1)}`;
+
+//     // console.log('Cache key:', cacheKey);
+
+//     // 1. Check Redis cache
+//     // const cachedData = await redisClient.get(cacheKey);
+//     // if (cachedData) {
+//     //   console.log('Cache Hit: Returning Cached Repeated Customers');
+//     //   return res.status(200).json(JSON.parse(cachedData));
+//     // }
+
+//     console.log('Cache Miss: Fetching repeated customers from MongoDB');
+//     console.log('Received Tenant ID:', tenantId, 'Type:', typeof tenantId);
+
+//     // Set current month dates (or use provided month/year)
+//     const targetDate = month && year ? new Date(year, month - 1, 1) : new Date();
+//     const currentMonthStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1);
+//     const currentMonthEnd = new Date(targetDate.getFullYear(), targetDate.getMonth() + 1, 0, 23, 59, 59, 999);
+
+//     // 2. First, identify repeated users via payments (same logic as report controller)
+//     const repeatedUsersAggregation = await Payment.aggregate([
+//       {
+//         $match: {
+//           tenantId: objectIdTenantId,
+//           status: "SUCCESS",
+//           createdAt: { $gte: currentMonthStart, $lte: currentMonthEnd }
+//         }
+//       },
+//       {
+//         $group: {
+//           _id: "$userId",
+//           paymentCount: { $sum: 1 },
+//           totalSpent: { $sum: "$amount" },
+//           customerName: { $first: "$name" }
+//         }
+//       },
+//       {
+//         $match: {
+//           paymentCount: { $gt: 1 } // More than 1 payment = repeated
+//         }
+//       },
+//       {
+//         $lookup: {
+//           from: "credits", // Join with Credit collection
+//           let: { userId: "$_id" },
+//           pipeline: [
+//             {
+//               $match: {
+//                 $expr: {
+//                   $and: [
+//                     { $eq: ["$user", "$$userId"] },
+//                     { $eq: ["$tenantId", objectIdTenantId] }
+//                   ]
+//                 }
+//               }
+//             }
+//           ],
+//           as: "creditInfo"
+//         }
+//       },
+//       {
+//         $unwind: {
+//           path: "$creditInfo",
+//           preserveNullAndEmptyArrays: true // Keep if no credit (but we'll filter active below)
+//         }
+//       },
+//       {
+//         $match: {
+//           // Only include if plan is still ACTIVE (not expired)
+//           "creditInfo.mealPlanExpiryDate": { $gte: new Date() }
+//         }
+//       },
+//       {
+//         $project: {
+//           userId: "$_id",
+//           paymentCount: 1,
+//           totalSpent: 1,
+//           customerName: 1,
+//           creditInfo: 1
+//         }
+//       }
+//     ]);
+
+//     // Extract repeated user IDs (only those with active credits)
+//     const repeatedUserIds = repeatedUsersAggregation
+//       .filter(item => item.creditInfo) // Ensure credit exists
+//       .map(item => item.userId);
+
+//     if (repeatedUserIds.length === 0) {
+//       console.log('No repeated customers found');
+//       // Cache empty result
+//       // await redisClient.set(cacheKey, JSON.stringify([]), 'EX', 600);
+//       // return res.status(200).json([]);
+//     }
+
+//     // 3. Now fetch full customer details for these repeated users (mirror getAllCustomers logic)
+//     const repeatedCustomers = await User.aggregate([
+//       {
+//         $match: {
+//           _id: { $in: repeatedUserIds.map(id => new mongoose.Types.ObjectId(id)) },
+//           tenantId: objectIdTenantId,
+//           role: { $in: ['customer', 'guest'] }
+//         }
+//       },
+//       {
+//         $lookup: {
+//           from: 'credits',
+//           localField: '_id',
+//           foreignField: 'user',
+//           as: 'creditDetails'
+//         }
+//       },
+//       {
+//         $unwind: {
+//           path: '$creditDetails',
+//           preserveNullAndEmptyArrays: true // If no credits, still return user
+//         }
+//       },
+//       {
+//         $lookup: {
+//           from: 'mealplans', // Assuming your meal plan collection name
+//           localField: 'creditDetails.mealPlan',
+//           foreignField: '_id',
+//           as: 'mealPlanDetails'
+//         }
+//       },
+//       {
+//         $unwind: {
+//           path: '$mealPlanDetails',
+//           preserveNullAndEmptyArrays: true // If no meal plan, still return user
+//         }
+//       },
+//       {
+//         $project: {
+//           name: 1,
+//           email: 1,
+//           // isQRScannerActive: 1,
+//           isQRScannerActive: { 
+//             $ifNull: ['$isQRScannerActive', true] 
+//           },
+//           availableCredits: '$creditDetails.availableCredits',
+//           usedCredits: '$creditDetails.usedCredits',
+//           mealPlanName: '$mealPlanDetails.name',
+//           mealPlanDescription: '$mealPlanDetails.description',
+//           mealPlanType: '$mealPlanDetails.type',
+//           mealPlanCredits: '$mealPlanDetails.credits',
+//           mealPlanExpiryDate: '$creditDetails.mealPlanExpiryDate',
+//           // Conditionally include allowances for Dine In plans
+//           mealPlanAllowances: {
+//             $cond: [
+//               { $eq: ['$mealPlanDetails.type', 'Dine In'] },
+//               '$mealPlanDetails.allowances',
+//               null // Remove field if not Dine In
+//             ]
+//           },
+//           // Include creditBalances array (useful for Dine In remaining balances)
+//           creditBalances: '$creditDetails.creditBalances',
+//           // Additional fields from your customer controller
+//           lowCreditThreshold: '$creditDetails.lowCreditThreshold',
+//           mealPlanValidity: '$creditDetails.mealPlanValidity',
+//           // Add payment info for repeats (from earlier aggregation)
+//           paymentCount: {
+//             $reduce: {
+//               input: repeatedUsersAggregation,
+//               initialValue: 0,
+//               in: {
+//                 $cond: [
+//                   { $eq: ['$$this.userId', '$_id'] },
+//                   '$$this.paymentCount',
+//                   '$$value'
+//                 ]
+//               }
+//             }
+//           },
+//           totalSpent: {
+//             $reduce: {
+//               input: repeatedUsersAggregation,
+//               initialValue: 0,
+//               in: {
+//                 $cond: [
+//                   { $eq: ['$$this.userId', '$_id'] },
+//                   '$$this.totalSpent',
+//                   '$$value'
+//                 ]
+//               }
+//             }
+//           }
+//         }
+//       },
+//       {
+//         $sort: { paymentCount: -1 } // Sort by highest payment count first
+//       }
+//     ]);
+
+//     // 4. Store in Redis (10 min expiry)
+//     // await redisClient.set(cacheKey, JSON.stringify(repeatedCustomers), 'EX', 600);
+//     console.log('Found Repeated Customers:', repeatedCustomers.length);
+//     console.log('Repeated Customers Data:', repeatedCustomers);
+
+//     res.status(200).json(repeatedCustomers); // Full details array - use .length in frontend for count
+//   } catch (error) {
+//     console.error('Error fetching repeated customers:', error);
+//     res.status(500).json({ message: 'Error fetching repeated customers' });
+//   }
+// };
+
 const getRepeatedCustomers = async (req, res) => {
   try {
     const { month, year } = req.body; // Optional: for custom month/year, defaults to current
@@ -326,111 +545,73 @@ const getRepeatedCustomers = async (req, res) => {
     }
     const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
 
-    // Cache key (include month/year if provided for specificity)
-    // const cacheKey = `repeatedCustomers_${tenantId}_${year || new Date().getFullYear()}_${month || (new Date().getMonth() + 1)}`;
-
-    // console.log('Cache key:', cacheKey);
-
-    // 1. Check Redis cache
-    // const cachedData = await redisClient.get(cacheKey);
-    // if (cachedData) {
-    //   console.log('Cache Hit: Returning Cached Repeated Customers');
-    //   return res.status(200).json(JSON.parse(cachedData));
-    // }
-
-    console.log('Cache Miss: Fetching repeated customers from MongoDB');
-    console.log('Received Tenant ID:', tenantId, 'Type:', typeof tenantId);
-
-    // Set current month dates (or use provided month/year)
+    // --- Date Calculation ---
+    // Determine the target month and the previous month
     const targetDate = month && year ? new Date(year, month - 1, 1) : new Date();
+    
     const currentMonthStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1);
     const currentMonthEnd = new Date(targetDate.getFullYear(), targetDate.getMonth() + 1, 0, 23, 59, 59, 999);
 
-    // 2. First, identify repeated users via payments (same logic as report controller)
-    const repeatedUsersAggregation = await Payment.aggregate([
+    const previousMonthDate = new Date(targetDate);
+    previousMonthDate.setMonth(previousMonthDate.getMonth() - 1);
+    const previousMonthStart = new Date(previousMonthDate.getFullYear(), previousMonthDate.getMonth(), 1);
+    const previousMonthEnd = new Date(previousMonthDate.getFullYear(), previousMonthDate.getMonth() + 1, 0, 23, 59, 59, 999);
+
+    console.log('Current Month Range:', currentMonthStart, '-', currentMonthEnd);
+    console.log('Previous Month Range:', previousMonthStart, '-', previousMonthEnd);
+
+    // --- Aggregation to find repeated users across months ---
+    const repeatedUserIdsAggregation = await Payment.aggregate([
       {
         $match: {
           tenantId: objectIdTenantId,
           status: "SUCCESS",
-          createdAt: { $gte: currentMonthStart, $lte: currentMonthEnd }
+          createdAt: { $gte: previousMonthStart, $lte: currentMonthEnd } // Cover both months
         }
       },
       {
-        $group: {
-          _id: "$userId",
-          paymentCount: { $sum: 1 },
-          totalSpent: { $sum: "$amount" },
-          customerName: { $first: "$name" }
-        }
-      },
-      {
-        $match: {
-          paymentCount: { $gt: 1 } // More than 1 payment = repeated
-        }
-      },
-      {
-        $lookup: {
-          from: "credits", // Join with Credit collection
-          let: { userId: "$_id" },
-          pipeline: [
-            {
-              $match: {
-                $expr: {
-                  $and: [
-                    { $eq: ["$user", "$$userId"] },
-                    { $eq: ["$tenantId", objectIdTenantId] }
-                  ]
-                }
-              }
-            }
+        $facet: {
+          // Users who paid in the current month
+          currentMonthUsers: [
+            { $match: { createdAt: { $gte: currentMonthStart, $lte: currentMonthEnd } } },
+            { $group: { _id: "$userId" } }
           ],
-          as: "creditInfo"
+          // Users who paid in the previous month
+          previousMonthUsers: [
+            { $match: { createdAt: { $gte: previousMonthStart, $lte: previousMonthEnd } } },
+            { $group: { _id: "$userId" } }
+          ]
         }
       },
       {
-        $unwind: {
-          path: "$creditInfo",
-          preserveNullAndEmptyArrays: true // Keep if no credit (but we'll filter active below)
-        }
-      },
-      {
-        $match: {
-          // Only include if plan is still ACTIVE (not expired)
-          "creditInfo.mealPlanExpiryDate": { $gte: new Date() }
-        }
-      },
-      {
+        // Find the intersection of the two sets of users
         $project: {
-          userId: "$_id",
-          paymentCount: 1,
-          totalSpent: 1,
-          customerName: 1,
-          creditInfo: 1
+          repeatedUserIds: {
+            $setIntersection: ["$currentMonthUsers._id", "$previousMonthUsers._id"]
+          }
         }
       }
     ]);
 
-    // Extract repeated user IDs (only those with active credits)
-    const repeatedUserIds = repeatedUsersAggregation
-      .filter(item => item.creditInfo) // Ensure credit exists
-      .map(item => item.userId);
+    const repeatedUserIds = repeatedUserIdsAggregation[0]?.repeatedUserIds || [];
 
     if (repeatedUserIds.length === 0) {
-      console.log('No repeated customers found');
-      // Cache empty result
-      // await redisClient.set(cacheKey, JSON.stringify([]), 'EX', 600);
-      // return res.status(200).json([]);
+      console.log('No repeated customers found across the two months');
+      return res.status(200).json([]);
     }
 
-    // 3. Now fetch full customer details for these repeated users (mirror getAllCustomers logic)
+    console.log('Found Repeated User IDs:', repeatedUserIds);
+
+    // --- Fetch full customer details for these repeated users ---
     const repeatedCustomers = await User.aggregate([
       {
         $match: {
-          _id: { $in: repeatedUserIds.map(id => new mongoose.Types.ObjectId(id)) },
+          _id: { $in: repeatedUserIds },
           tenantId: objectIdTenantId,
           role: { $in: ['customer', 'guest'] }
         }
       },
+      // --- The rest of the pipeline is the same as your original controller ---
       {
         $lookup: {
           from: 'credits',
@@ -440,33 +621,24 @@ const getRepeatedCustomers = async (req, res) => {
         }
       },
       {
-        $unwind: {
-          path: '$creditDetails',
-          preserveNullAndEmptyArrays: true // If no credits, still return user
-        }
+        $unwind: { path: '$creditDetails', preserveNullAndEmptyArrays: true }
       },
       {
         $lookup: {
-          from: 'mealplans', // Assuming your meal plan collection name
+          from: 'mealplans',
           localField: 'creditDetails.mealPlan',
           foreignField: '_id',
           as: 'mealPlanDetails'
         }
       },
       {
-        $unwind: {
-          path: '$mealPlanDetails',
-          preserveNullAndEmptyArrays: true // If no meal plan, still return user
-        }
+        $unwind: { path: '$mealPlanDetails', preserveNullAndEmptyArrays: true }
       },
       {
         $project: {
           name: 1,
           email: 1,
-          // isQRScannerActive: 1,
-          isQRScannerActive: { 
-            $ifNull: ['$isQRScannerActive', true] 
-          },
+          isQRScannerActive: { $ifNull: ['$isQRScannerActive', true] },
           availableCredits: '$creditDetails.availableCredits',
           usedCredits: '$creditDetails.usedCredits',
           mealPlanName: '$mealPlanDetails.name',
@@ -474,64 +646,32 @@ const getRepeatedCustomers = async (req, res) => {
           mealPlanType: '$mealPlanDetails.type',
           mealPlanCredits: '$mealPlanDetails.credits',
           mealPlanExpiryDate: '$creditDetails.mealPlanExpiryDate',
-          // Conditionally include allowances for Dine In plans
           mealPlanAllowances: {
             $cond: [
               { $eq: ['$mealPlanDetails.type', 'Dine In'] },
               '$mealPlanDetails.allowances',
-              null // Remove field if not Dine In
+              null
             ]
           },
-          // Include creditBalances array (useful for Dine In remaining balances)
           creditBalances: '$creditDetails.creditBalances',
-          // Additional fields from your customer controller
           lowCreditThreshold: '$creditDetails.lowCreditThreshold',
           mealPlanValidity: '$creditDetails.mealPlanValidity',
-          // Add payment info for repeats (from earlier aggregation)
-          paymentCount: {
-            $reduce: {
-              input: repeatedUsersAggregation,
-              initialValue: 0,
-              in: {
-                $cond: [
-                  { $eq: ['$$this.userId', '$_id'] },
-                  '$$this.paymentCount',
-                  '$$value'
-                ]
-              }
-            }
-          },
-          totalSpent: {
-            $reduce: {
-              input: repeatedUsersAggregation,
-              initialValue: 0,
-              in: {
-                $cond: [
-                  { $eq: ['$$this.userId', '$_id'] },
-                  '$$this.totalSpent',
-                  '$$value'
-                ]
-              }
-            }
-          }
         }
       },
       {
-        $sort: { paymentCount: -1 } // Sort by highest payment count first
+        $sort: { name: 1 } // Sort alphabetically
       }
     ]);
 
-    // 4. Store in Redis (10 min expiry)
-    // await redisClient.set(cacheKey, JSON.stringify(repeatedCustomers), 'EX', 600);
-    console.log('Found Repeated Customers:', repeatedCustomers.length);
-    console.log('Repeated Customers Data:', repeatedCustomers);
+    console.log('Found Repeated Customers Details:', repeatedCustomers.length);
+    res.status(200).json(repeatedCustomers);
 
-    res.status(200).json(repeatedCustomers); // Full details array - use .length in frontend for count
   } catch (error) {
     console.error('Error fetching repeated customers:', error);
     res.status(500).json({ message: 'Error fetching repeated customers' });
   }
 };
+
 
 const updateCustomerValidity = async (req, res) => {
   try {
