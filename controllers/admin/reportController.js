@@ -666,6 +666,18 @@ const generateMonthlyReport = async (req, res) => {
     const tenantName = tenantData.tenantName;
     console.log('📍 Tenant Name:', tenantName);
 
+    // ===== PLAN GROUPING (dynamic, adapts to any number of plans) =====
+    const planGroupsMap = new Map();
+    (customers || []).forEach((customer) => {
+      const key = customer.planName || 'Unknown';
+      if (!planGroupsMap.has(key)) {
+        planGroupsMap.set(key, { name: key, users: [] });
+      }
+      planGroupsMap.get(key).users.push(customer);
+    });
+    const planGroups = Array.from(planGroupsMap.values())
+      .sort((a, b) => b.users.length - a.users.length);
+
     // ========== FETCH 6 MONTHS DATA ==========
     const sixMonthsData = [];
     const currentDate = new Date(year, month - 1, 1);
@@ -1116,7 +1128,51 @@ doc.fontSize(10)
       .font('Helvetica-Bold')
       .text(`Avg Revenue per Member: Rs ${avgRevenue.toLocaleString()}`, 65, avgY + 22);
 
-    doc.moveDown(4);
+    // ===== PLAN DISTRIBUTION (responsive grid) =====
+    doc.moveDown(2);
+    doc.fontSize(14)
+      .fillColor('#1e293b')
+      .font('Helvetica-Bold')
+      .text('PLAN DISTRIBUTION', 40, doc.y)
+      .moveDown(0.5);
+
+    const gridStartX = 45;
+    let gridY = doc.y + 4;
+    const gridCardWidth = 160;
+    const gridCardHeight = 56;
+    const gridGapX = 12;
+    const gridGapY = 10;
+    const maxCardsPerRow = 3; // auto-wrap when exceeded
+
+    planGroups.forEach((group, index) => {
+      const row = Math.floor(index / maxCardsPerRow);
+      const col = index % maxCardsPerRow;
+      const x = gridStartX + col * (gridCardWidth + gridGapX);
+      const y = gridY + row * (gridCardHeight + gridGapY);
+
+      // If near page bottom, wrap to next page
+      if (y + gridCardHeight > (doc.page.height - 100)) {
+        doc.addPage();
+        gridY = 50; // reset grid start Y on new page
+      }
+
+      const totalMembers = customers.length || 0;
+      const count = group.users.length;
+      const percent = totalMembers > 0 ? Math.round((count / totalMembers) * 100) : 0;
+
+      doc.roundedRect(x, y, gridCardWidth, gridCardHeight, 8)
+        .fillAndStroke('#f8fafc', '#e2e8f0')
+        .fill();
+
+      doc.fillColor('#334155').font('Helvetica-Bold').fontSize(11)
+        .text(group.name, x + 10, y + 10, { width: gridCardWidth - 20, ellipsis: true });
+      doc.fillColor('#6366f1').font('Helvetica-Bold').fontSize(16)
+        .text(String(count), x + 10, y + 28, { width: 60, align: 'left' });
+      doc.fillColor('#64748b').font('Helvetica').fontSize(9)
+        .text(`${percent}% of members`, x + 70, y + 34, { width: gridCardWidth - 80, align: 'left' });
+    });
+
+    doc.moveDown(2);
 
     // ========== NET PROFIT CHART ==========
     const chart1Y = doc.y;
