@@ -286,10 +286,21 @@ const renewCustomerPlan = async (req, res) => {
     }
     
     // 6. Extend expiry date
-    const newExpiryDate = new Date(credit.mealPlanExpiryDate);
-    newExpiryDate.setDate(newExpiryDate.getDate() + mealPlan.validity);
-    credit.mealPlanExpiryDate = newExpiryDate;
-    credit.mealPlanValidity += mealPlan.validity;
+    // const newExpiryDate = new Date(credit.mealPlanExpiryDate);
+    // newExpiryDate.setDate(newExpiryDate.getDate() + mealPlan.validity);
+    // credit.mealPlanExpiryDate = newExpiryDate;
+    // credit.mealPlanValidity += mealPlan.validity;
+
+// 6. Extend expiry date - ALWAYS start from TODAY
+const currentDate = new Date();
+currentDate.setHours(0, 0, 0, 0);  // Normalize to midnight
+
+const newExpiryDate = new Date(currentDate);
+newExpiryDate.setDate(newExpiryDate.getDate() + mealPlan.validity);
+
+credit.mealPlanExpiryDate = newExpiryDate;
+credit.mealPlanValidity = mealPlan.validity;
+
     
     await credit.save();
     
