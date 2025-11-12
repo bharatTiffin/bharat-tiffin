@@ -4,6 +4,8 @@ require("dotenv").config();
 const stripe = require("stripe")("sk_test_51QcLAFSEdSgPvqXOiNJlXGZM9YmI3dBMLg85xbbtKyV1j62itxlMetUKcYGA5wsmXPRVpbi6S1bE6QObt7qSsaNH00GbFCtPEF");
 const admin = require('firebase-admin');  
 const mongoose = require("mongoose");
+const { Expo } = require('expo-server-sdk');
+const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
 
 // Firebase Admin Configuration
 const serviceAccount = {
@@ -137,42 +139,43 @@ app.use('/api/delivery', delvieryuserauthRoutes);  // User Authentication (Regis
 //Direct notification
 const sendNotificationToUser = async (req, res) => {
   console.log("Send Notification to User");
-  const { fcmToken, message } = req.body;
+  const { fcmToken, message, title } = req.body;
   console.log("FCM Token:", fcmToken);
   console.log("Message:", message);
 
+  if (!fcmToken || !message) {
+    return res.status(400).json({
+      success: false,
+      message: "FCM token and message are required",
+    });
+  }
+
+  const notificationTitle = title || 'Meal Notification';
+
   try {
-    if (!fcmToken || !message) {
-      return res.status(400).json({
-        success: false,
-        message: "FCM token and message are required",
-      });
-    }
-
-    const payload = {
-      notification: {
-        title: 'Meal Notification',
+    if (typeof fcmToken === 'string' && Expo.isExpoPushToken(fcmToken)) {
+      console.log("Detected Expo push token, sending notification via Expo...");
+      const expoMessages = [{
+        to: fcmToken,
+        sound: 'default',
+        title: notificationTitle,
         body: message,
-      },
-    };
+        data: {},
+      }];
 
-    // Send the message to the specific user using their FCM token
-    // const response = await admin.messaging().send({
-    //   token: fcmToken,
-    //   notification: payload.notification,
-    // });
-
-         try {
-        await admin.messaging().send({
-          token: fcmToken,
-          notification: payload.notification,
-        });
-        console.log("Notification sent successfully");
-      } catch (notificationError) {
-        console.error("Failed to send notification, but continuing:", notificationError);
-      }
-
-    // console.log('Successfully sent message:', response);
+      await expo.sendPushNotificationsAsync(expoMessages);
+      console.log("Expo notification sent successfully");
+    } else {
+      console.log("Sending notification via Firebase Cloud Messaging...");
+      await admin.messaging().send({
+        token: fcmToken,
+        notification: {
+          title: notificationTitle,
+          body: message,
+        },
+      });
+      console.log("FCM notification sent successfully");
+    }
 
     return res.status(200).json({
       success: true,
@@ -185,7 +188,6 @@ const sendNotificationToUser = async (req, res) => {
       message: "Error sending notification",
     });
   }
-
 };
 
 app.post('/api/send-notification-to-user', sendNotificationToUser);
