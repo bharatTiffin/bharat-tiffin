@@ -86,7 +86,10 @@ const getAllCustomers = async (req, res) => {
                     creditBalances: '$creditDetails.creditBalances',
                     // Include additional fields that might be useful
                     lowCreditThreshold: '$creditDetails.lowCreditThreshold',
-                    mealPlanValidity: '$creditDetails.mealPlanValidity'
+                    mealPlanValidity: '$creditDetails.mealPlanValidity',
+                    companionCount: {
+                        $ifNull: ['$creditDetails.companionCount', 1]
+                    }
                 },
             },
         ]);
@@ -667,6 +670,9 @@ const getRepeatedCustomers = async (req, res) => {
           creditBalances: '$creditDetails.creditBalances',
           lowCreditThreshold: '$creditDetails.lowCreditThreshold',
           mealPlanValidity: '$creditDetails.mealPlanValidity',
+          companionCount: {
+            $ifNull: ['$creditDetails.companionCount', 1]
+          },
         }
       },
       {
@@ -779,5 +785,101 @@ const updateCustomerValidity = async (req, res) => {
 
 
 
-module.exports = { updateCustomerValidity,getRepeatedCustomers,renewCustomerPlan,getAllCustomers, updateCustomerCreditAndPayment };
+const updateCustomerCompanionCount = async (req, res) => {
+  try {
+    const { userId, companionCount } = req.body;
+    const tenantId = req.user?.tenantId || req.body?.tenantId;
+    const { Credit } = req.models || {};
+
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: 'User ID is required',
+      });
+    }
+
+    if (companionCount === undefined || companionCount === null) {
+      return res.status(400).json({
+        success: false,
+        message: 'Companion count is required',
+      });
+    }
+
+    const parsedCompanionCount = Number(companionCount);
+    if (!Number.isInteger(parsedCompanionCount) || parsedCompanionCount < 1) {
+      return res.status(400).json({
+        success: false,
+        message: 'Companion count must be an integer between 1 and 500',
+      });
+    }
+
+    if (!tenantId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tenant ID is required',
+      });
+    }
+
+    if (!Credit) {
+      return res.status(500).json({
+        success: false,
+        message: 'Credit model is not available on the request',
+      });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid User ID format',
+      });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(tenantId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid Tenant ID format',
+      });
+    }
+
+    const objectIdUserId = new mongoose.Types.ObjectId(userId);
+    const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
+
+    const credit = await Credit.findOne({
+      user: objectIdUserId,
+      tenantId: objectIdTenantId,
+    });
+
+    if (!credit) {
+      return res.status(404).json({
+        success: false,
+        message: 'Customer credit record not found',
+      });
+    }
+
+    credit.companionCount = parsedCompanionCount;
+    await credit.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Companion count updated successfully',
+      data: {
+        userId: credit.user,
+        tenantId: credit.tenantId,
+        companionCount: credit.companionCount,
+        availableCredits: credit.availableCredits,
+      },
+    });
+  } catch (error) {
+    console.error('❌ Error updating companion count:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update companion count',
+      error: error.message,
+    });
+  }
+};
+
+
+
+module.exports = { updateCustomerValidity,getRepeatedCustomers,renewCustomerPlan,getAllCustomers, updateCustomerCreditAndPayment, updateCustomerCompanionCount };
 

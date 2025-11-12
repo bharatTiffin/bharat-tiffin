@@ -25,6 +25,12 @@ const CreditSchema = new mongoose.Schema({
         type: Number,
         default: 0,
     },
+    companionCount: {
+        type: Number,
+        min: 1,
+        max: 5000,
+        default: 1,
+    },
     lowCreditThreshold: {
         type: Number,
         default: 5,
