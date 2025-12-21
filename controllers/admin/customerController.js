@@ -669,5 +669,60 @@ const updateCustomerCompanionCount = async (req, res) => {
 
 
 
-module.exports = { updateCustomerValidity,getRepeatedCustomers,renewCustomerPlan,getAllCustomers, updateCustomerCreditAndPayment, updateCustomerCompanionCount };
+const getTotalCustomersCount = async (req, res) => {
+  try {
+    console.log("🔍 Getting total customers count from Payment model...");
+    const tenantId = req.user.tenantId; // Get tenantId from authenticated admin
+    const { Payment } = req.models; // Get Payment model from req.models
+
+    // Validate tenantId
+    if (!mongoose.Types.ObjectId.isValid(tenantId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid Tenant ID format"
+      });
+    }
+
+    const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
+
+    // Aggregate to count distinct customers (users who have taken at least one plan)
+    // Using userId if available, otherwise guestUserId (since guestUserId is always present)
+    const uniqueCustomersResult = await Payment.aggregate([
+      {
+        $match: {
+          tenantId: objectIdTenantId,
+          status: "SUCCESS" // Only count successful payments
+        }
+      },
+      {
+        $group: {
+          _id: { $ifNull: ["$userId", "$guestUserId"] } // Use userId if not null, otherwise guestUserId
+        }
+      },
+      {
+        $count: "totalCustomers" // Count the unique customer IDs
+      }
+    ]);
+
+    // Extract the count (will be 0 if no results)
+    const totalCustomers = uniqueCustomersResult[0]?.totalCustomers || 0;
+
+    console.log(`✅ Total unique customers count for tenant ${tenantId}: ${totalCustomers}`);
+
+    res.status(200).json({
+      success: true,
+      count: totalCustomers
+    });
+
+  } catch (error) {
+    console.error('❌ Error fetching total customers count:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching total customers count',
+      error: error.message
+    });
+  }
+};
+
+module.exports = { updateCustomerValidity,getRepeatedCustomers,renewCustomerPlan,getAllCustomers, updateCustomerCreditAndPayment, updateCustomerCompanionCount, getTotalCustomersCount };
 
