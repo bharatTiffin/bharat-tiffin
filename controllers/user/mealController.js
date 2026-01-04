@@ -458,6 +458,9 @@ const notifyCustomerTiffin = async (req, res) => {
 
     const delivery = await Delivery.findOne({ _id: deliveryId, tenantId }).populate('customer');
 
+    delivery.status="Delivered";
+    await delivery.save();
+    
     if (!delivery) {
       return res.status(404).json({ success: false, message: 'Delivery not found' });
     }
