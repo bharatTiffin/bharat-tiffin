@@ -22,7 +22,7 @@ require('dotenv').config();
 
 const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
 
-
+//done checking
 exports.createOrder = async (req, res) => {
   try {
     console.log("Create order API hit!");
@@ -148,7 +148,7 @@ exports.createOrder = async (req, res) => {
 };
 
 
-
+//will check later on
 exports.createOrderByAdmin = async (req, res) => {
   try {
     console.log("Create order API hit!");
@@ -310,46 +310,6 @@ exports.verifyPayment = async (req, res) => {
           let oldCredit = await OldCreditModel.findOne({ user: oldUserId });
 
           // **CASE 1: Same State, Same Tenant → Just Update Credit**
-          // if (oldStateName === stateName && guestUser.tenantId.toString() === payment.tenantId.toString()) {
-          //   console.log("handling first case!");
-          //   if (oldCredit) {
-          //     console.log("Same state & same tenant → Updating credit model...");
-              
-          //     // Get meal plan to determine type - NEW LOGIC FOR DINE IN
-          //     const MealPlanSchema = require("../../models/stateSpecific/MealPlan");
-          //     const MealPlan = oldDBConnection.model("MealPlan", MealPlanSchema);
-          //     const mealPlan = await MealPlan.findById(payment.planDetails.mealPlanId);
-              
-          //     oldCredit.mealPlan = payment.planDetails.mealPlanId;
-          //     oldCredit.usedCredits = 0;
-          //     oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId, oldDBConnection);
-          //     oldCredit.mealPlanExpiryDate = calculateExpiryDate(oldCredit.mealPlanValidity);
-              
-          //     if (mealPlan && mealPlan.type === 'Dine In') {
-          //       // For Dine In: use creditBalances instead of availableCredits
-          //       oldCredit.availableCredits = 0;
-          //       oldCredit.creditBalances = mealPlan.allowances.map(allowance => ({
-          //         mealType: allowance.mealType,
-          //         remaining: allowance.quantity
-          //       }));
-          //     } else {
-          //       // For regular plans: use availableCredits as before
-          //       oldCredit.availableCredits = await getMealPlanCredits(payment.planDetails.mealPlanId, oldDBConnection);
-          //       oldCredit.creditBalances = [];
-          //     }
-              
-          //     await oldCredit.save();
-
-          //     payment.status = "SUCCESS";
-          //     payment.userId = oldUserId;
-          //     payment.response = true;
-          //     await payment.save();
-
-          //     return res.status(200).json({ success: true, message: "Meal plan updated successfully and Payment verified", payment, userId: oldUserId });
-          //   }
-          // }
-
-          // **CASE 1: Same State, Same Tenant → Just Update Credit**
           if (oldStateName === stateName && guestUser.tenantId.toString() === payment.tenantId.toString()) {
             console.log("handling first case!");
             if (oldCredit) {
@@ -367,7 +327,15 @@ exports.verifyPayment = async (req, res) => {
               oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId, oldDBConnection);
               oldCredit.mealPlanExpiryDate = calculateExpiryDate(oldCredit.mealPlanValidity);
               
-              if (mealPlan && mealPlan.type === 'Dine In') {
+              // ✅ CHECK PAYMENT MODE
+              if (mealPlan && mealPlan.paymentMode === 'INR_ONLY') {
+                // 🆕 INR ONLY MODE: Add to INR balance, no credits
+                console.log("Same plan detected! INR_ONLY mode detected! Adding to INR balance...");
+                oldCredit.inrBalance = (oldCredit.inrBalance || 0) + payment.amount;
+                oldCredit.availableCredits = 0;
+                oldCredit.creditBalances = [];
+                oldCredit.usedCredits = 0;
+              } else if (mealPlan && mealPlan.type === 'Dine In') {
                 // For Dine In
                 if (isSamePlan) {
                   // ✅ SAME PLAN: ADD new allowances to existing creditBalances
@@ -448,7 +416,15 @@ exports.verifyPayment = async (req, res) => {
               oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId, oldDBConnection);
               oldCredit.mealPlanExpiryDate = calculateExpiryDate(oldCredit.mealPlanValidity);
               
-              if (mealPlan && mealPlan.type === 'Dine In') {
+                // ✅ CHECK PAYMENT MODE
+                if (mealPlan && mealPlan.paymentMode === 'INR_ONLY') {
+                  // 🆕 INR ONLY MODE: Reset INR balance for new tenant
+                  console.log("INR_ONLY mode detected! Resetting INR balance for new tenant...");
+                  oldCredit.inrBalance = payment.amount; // Fresh start with new vendor
+                  oldCredit.availableCredits = 0;
+                  oldCredit.creditBalances = [];
+
+                } else if (mealPlan && mealPlan.type === 'Dine In') {
                 // For Dine In: use creditBalances instead of availableCredits
                 oldCredit.availableCredits = 0;
                 oldCredit.creditBalances = mealPlan.allowances.map(allowance => ({
@@ -457,7 +433,7 @@ exports.verifyPayment = async (req, res) => {
                 }));
               } else {
                 // For regular plans: use availableCredits as before
-                oldCredit.availableCredits = await getMealPlanCredits(payment.planDetails.mealPlanId, oldDBConnection);
+                oldCredit.availableCredits = await getMealPlanCredits(payment.planDetails.mealPlanId, oldDBConnection, payment.amount);
                 oldCredit.creditBalances = [];
               }
               
@@ -575,7 +551,7 @@ exports.verifyPayment = async (req, res) => {
     );
 
     // Step 5: Initialize Credit Model with Meal Plan Details - MODIFIED FOR DINE IN
-    await createNewCreditEntryWithDineIn(payment.tenantId, newUser._id, payment.planDetails.mealPlanId, req.dbConnection);
+    await createNewCreditEntryWithDineIn(payment.tenantId, newUser._id, payment.planDetails.mealPlanId, req.dbConnection,payment.amount);
 
     payment.status = "SUCCESS";
     payment.userId = newUser._id;  // Update userId
@@ -646,7 +622,7 @@ exports.verifyPayment = async (req, res) => {
 };
 
 // NEW HELPER FUNCTION - ADD THIS TO THE BOTTOM OF YOUR FILE
-const createNewCreditEntryWithDineIn = async (tenantId, userId, mealPlanId, dbConnection) => {
+const createNewCreditEntryWithDineIn = async (tenantId, userId, mealPlanId, dbConnection,paymentAmount = 0) => {
   const CreditSchema = require("../../models/stateSpecific/Credit");
   const Credit = dbConnection.model("Credit", CreditSchema);
   
@@ -665,9 +641,17 @@ const createNewCreditEntryWithDineIn = async (tenantId, userId, mealPlanId, dbCo
     usedCredits: 0,
     mealPlanValidity: validity,
     mealPlanExpiryDate: expiryDate,
+    inrBalance: 0,
   };
   
-  if (mealPlan && mealPlan.type === 'Dine In') {
+  if (mealPlan && mealPlan.paymentMode === 'INR_ONLY') {
+    // 🆕 INR ONLY MODE: Set INR balance, no credits
+    console.log("Creating credit entry with INR_ONLY mode");
+    creditData.inrBalance = paymentAmount;
+    creditData.availableCredits = 0;
+    creditData.creditBalances = [];
+
+  } else if (mealPlan && mealPlan.type === 'Dine In') {
     // For Dine In: use creditBalances
     creditData.availableCredits = 0;
     creditData.creditBalances = mealPlan.allowances ? mealPlan.allowances.map(allowance => ({
@@ -780,7 +764,14 @@ exports.verifyPaymentByAdmin = async (req, res) => {
               oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId, oldDBConnection);
               oldCredit.mealPlanExpiryDate = calculateExpiryDate(oldCredit.mealPlanValidity);
 
-              if (mealPlan && mealPlan.type === 'Dine In') {
+              if (mealPlan && mealPlan.paymentMode === 'INR_ONLY') {
+                // 🆕 INR ONLY MODE: Add to INR balance, no credits
+                console.log("Same plan detected! INR_ONLY mode detected! Adding to INR balance...");
+                oldCredit.inrBalance = (oldCredit.inrBalance || 0) + payment.amount;
+                oldCredit.availableCredits = 0;
+                oldCredit.creditBalances = [];
+                oldCredit.usedCredits = 0;
+              } else if (mealPlan && mealPlan.type === 'Dine In') {
                 // For Dine In: use creditBalances instead of availableCredits
                 oldCredit.availableCredits = 0;
                 oldCredit.creditBalances = mealPlan.allowances.map(allowance => ({
@@ -825,7 +816,15 @@ exports.verifyPaymentByAdmin = async (req, res) => {
               oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId, oldDBConnection);
               oldCredit.mealPlanExpiryDate = calculateExpiryDate(oldCredit.mealPlanValidity);
 
-              if (mealPlan && mealPlan.type === 'Dine In') {
+              // ✅ CHECK PAYMENT MODE
+                if (mealPlan && mealPlan.paymentMode === 'INR_ONLY') {
+                  // 🆕 INR ONLY MODE: Reset INR balance for new tenant
+                  console.log("INR_ONLY mode detected! Resetting INR balance for new tenant...");
+                  oldCredit.inrBalance = payment.amount; // Fresh start with new vendor
+                  oldCredit.availableCredits = 0;
+                  oldCredit.creditBalances = [];
+
+                } else if (mealPlan && mealPlan.type === 'Dine In') {
                 // For Dine In: use creditBalances instead of availableCredits
                 oldCredit.availableCredits = 0;
                 oldCredit.creditBalances = mealPlan.allowances.map(allowance => ({
@@ -842,7 +841,7 @@ exports.verifyPaymentByAdmin = async (req, res) => {
             } else {
               // Create new Credit entry - FIXED: Use createNewCreditEntryWithDineIn
               console.log("Create new Credit entry");
-              await createNewCreditEntryWithDineIn(payment.tenantId, oldUserId, payment.planDetails.mealPlanId, req.dbConnection);
+              await createNewCreditEntryWithDineIn(payment.tenantId, oldUserId, payment.planDetails.mealPlanId, req.dbConnection, payment.amount);
             }
 
             // Generate new token for the this user
@@ -898,7 +897,7 @@ exports.verifyPaymentByAdmin = async (req, res) => {
     );
 
     // Step 5: Initialize Credit Model with Meal Plan Details - FIXED: Use createNewCreditEntryWithDineIn
-    await createNewCreditEntryWithDineIn(payment.tenantId, newUser._id, payment.planDetails.mealPlanId, req.dbConnection);
+    await createNewCreditEntryWithDineIn(payment.tenantId, newUser._id, payment.planDetails.mealPlanId, req.dbConnection, payment.amount);
 
     payment.status = "SUCCESS";
     payment.userId = newUser._id;  // Update userId

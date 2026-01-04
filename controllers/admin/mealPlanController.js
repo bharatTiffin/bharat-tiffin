@@ -57,10 +57,43 @@ const mealPlan = async (req, res) => {
       price: Number(price),
       validity: Number(validity),
       planType,
+      paymentMode: req.body.paymentMode || 'CREDITS_ONLY',
     };
 
+    // // For Tiffin System
+    // if (type === 'Tiffin System') {
+    //   const paymentMode = req.body.paymentMode || 'CREDITS_ONLY';
+    
+    //   if (paymentMode === 'CREDITS_ONLY' || paymentMode === 'BOTH') {
+    //     if (!credits) {
+    //       return res.status(400).json({ message: "Credits are required for this payment mode" });
+    //     }
+    //     mealPlanData.credits = Number(credits);
+    //   }
+      
+    //   if (paymentMode === 'INR_ONLY' || paymentMode === 'BOTH') {
+    //     const inrAmount = req.body.inrAmount;
+    //     if (!inrAmount) {
+    //       return res.status(400).json({ message: "INR amount is required for this payment mode" });
+    //     }
+    //     mealPlanData.inrAmount = Number(inrAmount);
+    //   }
+    // }
+    if (type === 'Tiffin System') {
+      const paymentMode = req.body.paymentMode || 'CREDITS_ONLY';
+    
+      if (paymentMode === 'CREDITS_ONLY') {
+        if (!credits) {
+          return res.status(400).json({ message: "Credits are required for CREDITS_ONLY mode" });
+        }
+        mealPlanData.credits = Number(credits);
+      } 
+      // For INR_ONLY, price field is already being used (no additional validation needed)
+      
+      mealPlanData.paymentMode = paymentMode;
+    }
     // Conditionally add 'credits' or 'allowances' based on the plan type
-    if (type === 'Dine In') {
+    else if (type === 'Dine In') {
       // Validate 'allowances' for 'Dine In' plans
       if (!allowances || !Array.isArray(allowances) || allowances.length === 0) {
         return res.status(400).json({ 
@@ -404,7 +437,11 @@ const getAllUsersWithMealPref = async (req, res) => {
         const usersWithCredits = await Credit.find({
             tenantId: tenantId,
             user: { $in: userIds },
-            availableCredits: { $gt: 0 } // Only users with more than 0 credits
+            // availableCredits: { $gt: 0 } // Only users with more than 0 credits
+            $or: [
+              { availableCredits: { $gt: 0 } },
+              { inrBalance: { $gt: 0 } }
+            ]
         }).select("user");
         
         console.log("Users with credits:", usersWithCredits);
@@ -467,12 +504,140 @@ const getAllUsersWithMealPref = async (req, res) => {
 
 
 
+// const deductCreditsAndNotify = async (req, res) => {
+//     try {
+//         console.log("deductCreditsAndNotify invoked");
+
+//         const { Credit, User, MealPref } = req.models; // Added MealPref model
+//         const { userId, mealPrefId,deductionAmount } = req.body; // mealPrefId from frontend
+
+//         const tenantId = req.user.tenantId;
+
+//         if (!userId || !tenantId) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: "User ID and Tenant ID are required."
+//             });
+//         }
+
+//         // 1️⃣ Get user
+//         const user = await User.findOne({ _id: userId, tenantId });
+//         if (!user) {
+//             return res.status(404).json({
+//                 success: false,
+//                 message: "User not found."
+//             });
+//         }
+
+//         // 2️⃣ Get credits
+//         const creditDoc = await Credit.findOne({ user: userId, tenantId });
+//         if (!creditDoc) {
+//             return res.status(404).json({
+//                 success: false,
+//                 message: "Credits not found for this user."
+//             });
+//         }
+
+//         const amountToDeduct = deductionAmount || 1;
+
+//         if (creditDoc.inrBalance < amountToDeduct) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: `Insufficient INR balance. Current balance: ₹${creditDoc.inrBalance}`
+//             });
+//         }
+
+//         // if (creditDoc.availableCredits <= 0) {
+//         //     return res.status(400).json({
+//         //         success: false,
+//         //         message: "No available credits to deduct."
+//         //     });
+//         // }
+
+//         // 3️⃣ Deduct inr
+//         creditDoc.inrBalance -= amountToDeduct;
+//         await creditDoc.save();
+//         console.log(`INR balance updated for ${user.name}: ₹${creditDoc.inrBalance} remaining.`);
+//         // console.log(`Credits updated for ${user.name}: ${creditDoc.availableCredits} remaining.`);
+
+//         // 4️⃣ If mealPrefId provided, delete that document
+//         if (mealPrefId) {
+//             const deletedPref = await MealPref.deleteOne({ _id: mealPrefId, userId: userId, tenantId });
+//             if (deletedPref.deletedCount > 0) {
+//                 console.log(`✅ MealPref ${mealPrefId} deleted for user ${user.name}`);
+//             } else {
+//                 console.warn(`⚠ MealPref ${mealPrefId} not found or already deleted`);
+//             }
+//         }
+
+//         // 5️⃣ Prepare notification
+//         const pushToken = user.fcmToken;
+//         const messageTitle = "Thank you for today's meal!";
+//         const messageBody = `We have deducted 1 credit. Remaining: ${creditDoc.availableCredits}`;
+
+//         if (pushToken) {
+//             if (pushToken.startsWith('ExponentPushToken')) {
+//                 // Expo push
+//                 if (!Expo.isExpoPushToken(pushToken)) {
+//                     console.warn(`Invalid Expo push token for user ${user.name}`);
+//                 } else {
+//                     const expoMessage = [{
+//                         to: pushToken,
+//                         sound: 'default',
+//                         title: messageTitle,
+//                         body: messageBody,
+//                         data: { userId, tenantId }
+//                     }];
+//                     try {
+//                         const tickets = await expo.sendPushNotificationsAsync(expoMessage);
+//                         console.log("Expo notification sent:", tickets);
+//                     } catch (expoError) {
+//                         console.error("Expo notification error:", expoError);
+//                     }
+//                 }
+//             } else {
+//                 // FCM push
+//                 const fcmMessage = {
+//                     notification: {
+//                         title: messageTitle,
+//                         body: messageBody
+//                     },
+//                     data: { userId: userId.toString(), tenantId: tenantId.toString() },
+//                     token: pushToken
+//                 };
+//                 try {
+//                     const fcmResponse = await admin.messaging().send(fcmMessage);
+//                     console.log("FCM notification sent:", fcmResponse);
+//                 } catch (fcmError) {
+//                     console.error("FCM notification error:", fcmError);
+//                 }
+//             }
+//         } else {
+//             console.warn(`User ${user.name} does not have a push token.`);
+//         }
+
+//         return res.status(200).json({
+//             success: true,
+//             message: "INR deducted, meal preference deleted if provided, and notification sent.",
+//             remainingCredits: creditDoc.availableCredits
+//         });
+
+//     } catch (error) {
+//         console.error("Error in deductCreditsAndNotify:", error);
+//         return res.status(500).json({
+//             success: false,
+//             message: "An error occurred while deducting credits and sending notification."
+//         });
+//     }
+// };
+
+
 const deductCreditsAndNotify = async (req, res) => {
     try {
         console.log("deductCreditsAndNotify invoked");
 
-        const { Credit, User, MealPref } = req.models; // Added MealPref model
-        const { userId, mealPrefId } = req.body; // mealPrefId from frontend
+        const { Credit, User, MealPref } = req.models;
+        const { userId, mealPrefId } = req.body;
 
         const tenantId = req.user.tenantId;
 
@@ -492,7 +657,59 @@ const deductCreditsAndNotify = async (req, res) => {
             });
         }
 
-        // 2️⃣ Get credits
+        // 2️⃣ Get meal preference and extract prices
+        let totalAmount = 0;
+        let mealNames = [];
+        
+        if (mealPrefId) {
+            const mealPrefDoc = await MealPref.findOne({ 
+                _id: mealPrefId, 
+                userId: userId, 
+                tenantId 
+            });
+
+            if (!mealPrefDoc) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Meal preference not found."
+                });
+            }
+
+            console.log("mealPrefDoc:", mealPrefDoc);
+
+            // 3️⃣ Extract prices from displayName strings
+            // Format: "Chicken (Lunch) - ₹170"
+            const mealPreferences = mealPrefDoc.mealPref || [];
+            
+            if (mealPreferences.length > 0) {
+                mealPreferences.forEach(mealString => {
+                    // Extract meal name and price using regex
+                    const priceMatch = mealString.match(/₹(\d+)/);
+                    const nameMatch = mealString.split(' - ')[0]; // Get "Chicken (Lunch)" part
+                    
+                    if (priceMatch && priceMatch[1]) {
+                        const price = parseInt(priceMatch[1]);
+                        totalAmount += price;
+                        mealNames.push(nameMatch || mealString);
+                        console.log(`Extracted: ${nameMatch} - ₹${price}`);
+                    }
+                });
+            }
+
+            console.log(`Total amount calculated: ₹${totalAmount} for meals: ${mealNames.join(', ')}`);
+        }
+
+        // If no meals found or totalAmount is 0, return error
+        if (totalAmount === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Could not calculate meal price. Please try again."
+            });
+        }
+
+        const amountToDeduct = totalAmount;
+
+        // 4️⃣ Get credits document
         const creditDoc = await Credit.findOne({ user: userId, tenantId });
         if (!creditDoc) {
             return res.status(404).json({
@@ -501,23 +718,28 @@ const deductCreditsAndNotify = async (req, res) => {
             });
         }
 
-        if (creditDoc.availableCredits <= 0) {
+        // 5️⃣ Check if sufficient INR balance exists
+        if (creditDoc.inrBalance < amountToDeduct) {
             return res.status(400).json({
                 success: false,
-                message: "No available credits to deduct."
+                message: `Insufficient INR balance. Current balance: ₹${creditDoc.inrBalance}, Required: ₹${amountToDeduct}`
             });
         }
 
-        // 3️⃣ Deduct credits
-        creditDoc.availableCredits -= 1;
-        creditDoc.usedCredits += 1;
+        // 6️⃣ Deduct INR balance
+        creditDoc.inrBalance -= amountToDeduct;
         await creditDoc.save();
 
-        console.log(`Credits updated for ${user.name}: ${creditDoc.availableCredits} remaining.`);
+        console.log(`INR balance updated for ${user.name}: ₹${creditDoc.inrBalance} remaining. Deducted: ₹${amountToDeduct}`);
 
-        // 4️⃣ If mealPrefId provided, delete that document
+        // 7️⃣ Delete meal preference document
         if (mealPrefId) {
-            const deletedPref = await MealPref.deleteOne({ _id: mealPrefId, userId: userId, tenantId });
+            const deletedPref = await MealPref.deleteOne({ 
+                _id: mealPrefId, 
+                userId: userId, 
+                tenantId 
+            });
+            
             if (deletedPref.deletedCount > 0) {
                 console.log(`✅ MealPref ${mealPrefId} deleted for user ${user.name}`);
             } else {
@@ -525,14 +747,14 @@ const deductCreditsAndNotify = async (req, res) => {
             }
         }
 
-        // 5️⃣ Prepare notification
+        // 8️⃣ Prepare notification
         const pushToken = user.fcmToken;
         const messageTitle = "Thank you for today's meal!";
-        const messageBody = `We have deducted 1 credit. Remaining: ${creditDoc.availableCredits}`;
+        const mealText = mealNames.length > 0 ? mealNames.join(', ') : 'your meal';
+        const messageBody = `₹${amountToDeduct} deducted for ${mealText}. Remaining balance: ₹${creditDoc.inrBalance}`;
 
         if (pushToken) {
             if (pushToken.startsWith('ExponentPushToken')) {
-                // Expo push
                 if (!Expo.isExpoPushToken(pushToken)) {
                     console.warn(`Invalid Expo push token for user ${user.name}`);
                 } else {
@@ -541,7 +763,7 @@ const deductCreditsAndNotify = async (req, res) => {
                         sound: 'default',
                         title: messageTitle,
                         body: messageBody,
-                        data: { userId, tenantId }
+                        data: { userId, tenantId, amountDeducted: amountToDeduct }
                     }];
                     try {
                         const tickets = await expo.sendPushNotificationsAsync(expoMessage);
@@ -551,13 +773,16 @@ const deductCreditsAndNotify = async (req, res) => {
                     }
                 }
             } else {
-                // FCM push
                 const fcmMessage = {
                     notification: {
                         title: messageTitle,
                         body: messageBody
                     },
-                    data: { userId: userId.toString(), tenantId: tenantId.toString() },
+                    data: { 
+                        userId: userId.toString(), 
+                        tenantId: tenantId.toString(),
+                        amountDeducted: amountToDeduct.toString()
+                    },
                     token: pushToken
                 };
                 try {
@@ -573,18 +798,21 @@ const deductCreditsAndNotify = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: "Credits deducted, meal preference deleted if provided, and notification sent.",
-            remainingCredits: creditDoc.availableCredits
+            message: "INR balance deducted, meal preference deleted, and notification sent.",
+            remainingBalance: creditDoc.inrBalance,
+            deductedAmount: amountToDeduct,
+            meals: mealNames
         });
 
     } catch (error) {
         console.error("Error in deductCreditsAndNotify:", error);
         return res.status(500).json({
             success: false,
-            message: "An error occurred while deducting credits and sending notification."
+            message: "An error occurred while deducting balance and sending notification."
         });
     }
 };
+
 
 
 const sendMealReminderNotification = async (req, res) => {

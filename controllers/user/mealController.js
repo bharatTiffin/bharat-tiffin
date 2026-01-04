@@ -268,7 +268,7 @@ const getDeliverUserData = async (req, res) => {
               // status: { $eq: "Pending" } // Ensures only "Pending" status is fetched
           })
           .populate('customer', 'name address fcmToken latitude longitude contact') // Populate `customer` with relevant fields
-          .select('status collectionStatus date customer deliveryUserResponse'); // Select only required fields
+          .select('status collectionStatus date customer deliveryUserResponse mealOrder price'); // Select only required fields
 
       if (!pendingDeliveries.length) {
           return res.status(200).json({
@@ -307,15 +307,151 @@ require('dotenv').config();
 
 const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
 
+// const notifyCustomerTiffin = async (req, res) => {
+//   try {
+//     const { deliveryId } = req.body;
+//     const { tenantId } = req.user;
+//     console.log("1", tenantId, deliveryId);
+
+//     // const cacheKey3 = `userCreditDashboard:${tenantId}`;
+//     // await redisClient.del(cacheKey3);
+//     // console.log(`Deleted cache for tenant: ${tenantId}`);
+
+//     const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
+//     const User = req.dbConnection.model("User", UserSchema);
+
+//     const delivery = await Delivery.findOne({ _id: deliveryId, tenantId }).populate('customer');
+
+//     if (!delivery) {
+//       return res.status(404).json({ success: false, message: 'Delivery not found' });
+//     }
+
+//     console.log("2");
+
+//     const customer = delivery.customer;
+//     const pushToken = customer.fcmToken;
+
+//     console.log("Customer:", customer);
+//     console.log("Push Token:", pushToken);
+
+//     // if (!pushToken) {
+//     //   return res.status(404).json({ success: false, message: 'Push token not found for customer' });
+//     // }
+
+//     console.log("3");
+
+//     const Credit = req.dbConnection.model("Credit", CreditSchema);
+//     const credit = await Credit.findOne({ user: customer._id });
+
+//     if (!credit) {
+//       return res.status(404).json({ success: false, message: 'Credit record not found for customer' });
+//     }
+
+//     if (credit.availableCredits <= 1) {
+//         const cacheKey = `tiffinSystemCustomers:${tenantId}`; // Unique cache key for Redis
+//         // if(cacheKey){
+//         //     await redisClient.del(cacheKey);
+//         //     console.log(`Deleted cache for tiffinSystemCustomers as this customer has used all his credits(so that admin will get updated users): ${tenantId}`);
+//         // }
+//     }
+    
+
+//     if(credit.availableCredits <= 0) {
+//       return res.status(400).json({
+//         success: false,
+//         message: 'User has insufficient credits to deduct! Contact Owner',
+//         message2: 'User has used all his credits',
+//       });
+//     }
+
+//     console.log("4");
+
+//     credit.availableCredits -= 1;
+//     await credit.save();
+
+//     console.log("5");
+
+//     // Check if Expo token or FCM token
+//     if (pushToken && pushToken.startsWith('ExponentPushToken')) {
+//       // ✅ Expo notification
+//       if (!Expo.isExpoPushToken(pushToken)) {
+//         return res.status(400).json({ success: false, message: 'Invalid Expo push token' });
+//       }
+//       console.log("Expo push token is valid, sending notification to iOS device...");
+
+//       const expoMessage = [{
+//         to: pushToken,
+//         sound: 'default',
+//         title: 'Tiffin Delivery Status',
+//         body: `Your tiffin delivery status is ${delivery.status}`,
+//         data: { deliveryId: delivery._id.toString() },
+//       }];
+
+//       console.log("Expo message: ", expoMessage);
+
+//       try {
+//         const tickets = await expo.sendPushNotificationsAsync(expoMessage);
+//         console.log("Expo notification sent:", tickets);
+//       } catch (expoError) {
+//         console.error("Expo notification error:", expoError);
+//       }
+//     } else {
+//       console.log("FCM push token is valid, sending notification to Android device...");
+//       // ✅ FCM notification
+//       const fcmMessage = {
+//         notification: {
+//           title: 'Tiffin Delivery Status',
+//           body: `Your tiffin delivery status is ${delivery.status}`,
+//         },
+//         data: {
+//           deliveryId: delivery._id.toString(),
+//         },
+//         token: pushToken,
+//       };
+
+//       console.log("FCM message: ", fcmMessage);
+
+//       try {
+//         const fcmResponse = await admin.messaging().send(fcmMessage);
+//         console.log("FCM notification sent:", fcmResponse);
+//       } catch (fcmError) {
+//         console.error("FCM notification error:", fcmError);
+//       }
+//     }
+
+//     const user = await User.findById(credit.user);
+//     if (!user) {
+//       return res.status(400).json({ success: false, message: 'User not found!' });
+//     }
+
+//     user.showTiffinModal.push(delivery._id.toString());
+//     await user.save();
+
+//     delivery.deliveryUserResponse = true;
+//     await delivery.save();
+
+//     res.status(200).json({
+//       success: true,
+//       message: 'Notification sent successfully to customer',
+//     });
+//   } catch (error) {
+//     console.error('Error notifyCustomerTiffin', error);
+//     res.status(500).json({
+//       success: false,
+//       message: 'An error occurred while sending the notification',
+//     });
+//   }
+// };
+
+
+
+//testing done working
+
 const notifyCustomerTiffin = async (req, res) => {
   try {
     const { deliveryId } = req.body;
     const { tenantId } = req.user;
     console.log("1", tenantId, deliveryId);
-
-    // const cacheKey3 = `userCreditDashboard:${tenantId}`;
-    // await redisClient.del(cacheKey3);
-    // console.log(`Deleted cache for tenant: ${tenantId}`);
 
     const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
     const User = req.dbConnection.model("User", UserSchema);
@@ -334,10 +470,6 @@ const notifyCustomerTiffin = async (req, res) => {
     console.log("Customer:", customer);
     console.log("Push Token:", pushToken);
 
-    // if (!pushToken) {
-    //   return res.status(404).json({ success: false, message: 'Push token not found for customer' });
-    // }
-
     console.log("3");
 
     const Credit = req.dbConnection.model("Credit", CreditSchema);
@@ -347,31 +479,54 @@ const notifyCustomerTiffin = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Credit record not found for customer' });
     }
 
-    if (credit.availableCredits <= 1) {
-        const cacheKey = `tiffinSystemCustomers:${tenantId}`; // Unique cache key for Redis
-        // if(cacheKey){
-        //     await redisClient.del(cacheKey);
-        //     console.log(`Deleted cache for tiffinSystemCustomers as this customer has used all his credits(so that admin will get updated users): ${tenantId}`);
-        // }
-    }
+    // 🆕 NEW LOGIC: Deduct INR balance instead of credits
+    const deliveryPrice = delivery.price || 0;
     
-
-    if(credit.availableCredits <= 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'User has insufficient credits to deduct! Contact Owner',
-        message2: 'User has used all his credits',
-      });
+    if (deliveryPrice > 0) {
+      // This is a paid delivery (direct assignment with price)
+      console.log(`💰 Deducting ₹${deliveryPrice} from customer ${customer.name}`);
+      
+      if (credit.inrBalance < deliveryPrice) {
+        return res.status(400).json({
+          success: false,
+          message: 'User has insufficient INR balance to deduct!',
+          message2: `Required: ₹${deliveryPrice}, Available: ₹${credit.inrBalance}`,
+        });
+      }
+      
+      // ✅ Deduct INR balance
+      credit.inrBalance -= deliveryPrice;
+      await credit.save();
+      console.log(`✅ Deducted ₹${deliveryPrice}. Remaining balance: ₹${credit.inrBalance}`);
+      
+    } else {
+      // This is a credit-based delivery (old system)
+      console.log(`🎟️ Deducting 1 credit from customer ${customer.name}`);
+      
+      if (credit.availableCredits <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'User has insufficient credits to deduct! Contact Owner',
+          message2: 'User has used all his credits',
+        });
+      }
+      
+      // ✅ Deduct credit
+      credit.availableCredits -= 1;
+      await credit.save();
+      console.log(`✅ Deducted 1 credit. Remaining credits: ${credit.availableCredits}`);
+      
+      // Check if user is running low on credits
+      if (credit.availableCredits <= 1) {
+        const cacheKey = `tiffinSystemCustomers:${tenantId}`;
+        // await redisClient.del(cacheKey);
+        console.log(`Deleted cache for tiffinSystemCustomers: ${tenantId}`);
+      }
     }
 
     console.log("4");
 
-    credit.availableCredits -= 1;
-    await credit.save();
-
-    console.log("5");
-
-    // Check if Expo token or FCM token
+    // Send notification to customer
     if (pushToken && pushToken.startsWith('ExponentPushToken')) {
       // ✅ Expo notification
       if (!Expo.isExpoPushToken(pushToken)) {
@@ -383,7 +538,9 @@ const notifyCustomerTiffin = async (req, res) => {
         to: pushToken,
         sound: 'default',
         title: 'Tiffin Delivery Status',
-        body: `Your tiffin delivery status is ${delivery.status}`,
+        body: deliveryPrice > 0 
+          ? `Your tiffin has been delivered. ₹${deliveryPrice} deducted from your balance.`
+          : `Your tiffin delivery status is ${delivery.status}`,
         data: { deliveryId: delivery._id.toString() },
       }];
 
@@ -395,13 +552,15 @@ const notifyCustomerTiffin = async (req, res) => {
       } catch (expoError) {
         console.error("Expo notification error:", expoError);
       }
-    } else {
+    } else if (pushToken) {
       console.log("FCM push token is valid, sending notification to Android device...");
       // ✅ FCM notification
       const fcmMessage = {
         notification: {
           title: 'Tiffin Delivery Status',
-          body: `Your tiffin delivery status is ${delivery.status}`,
+          body: deliveryPrice > 0 
+            ? `Your tiffin has been delivered. ₹${deliveryPrice} deducted from your balance.`
+            : `Your tiffin delivery status is ${delivery.status}`,
         },
         data: {
           deliveryId: delivery._id.toString(),
@@ -419,6 +578,9 @@ const notifyCustomerTiffin = async (req, res) => {
       }
     }
 
+    console.log("5");
+
+    // Update user's showTiffinModal
     const user = await User.findById(credit.user);
     if (!user) {
       return res.status(400).json({ success: false, message: 'User not found!' });
@@ -427,12 +589,15 @@ const notifyCustomerTiffin = async (req, res) => {
     user.showTiffinModal.push(delivery._id.toString());
     await user.save();
 
+    // Mark delivery as responded
     delivery.deliveryUserResponse = true;
     await delivery.save();
 
     res.status(200).json({
       success: true,
-      message: 'Notification sent successfully to customer',
+      message: deliveryPrice > 0 
+        ? `Notification sent successfully. ₹${deliveryPrice} deducted from customer balance.`
+        : 'Notification sent successfully to customer',
     });
   } catch (error) {
     console.error('Error notifyCustomerTiffin', error);
@@ -444,8 +609,6 @@ const notifyCustomerTiffin = async (req, res) => {
 };
 
 
-
-//testing done working
 const updateDeliveryStatus = async (req, res) => {
   try {
       const { deliveryId, status } = req.body;

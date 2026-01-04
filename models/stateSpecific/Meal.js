@@ -19,6 +19,10 @@ const mealSchema = new mongoose.Schema({
     type: String, // Example: "08-03-2025"
     required: true,
   },
+  price: {
+    type: Number,
+    default: 0, // Default price is 0 (free)
+  },
 });
 mealSchema.index({ tenantId: 1, date: -1 });
 

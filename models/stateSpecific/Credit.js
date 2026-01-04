@@ -31,6 +31,11 @@ const CreditSchema = new mongoose.Schema({
         max: 5000,
         default: 1,
     },
+    inrBalance: {
+        type: Number,
+        default: 0,
+        min: 0,
+    },
     lowCreditThreshold: {
         type: Number,
         default: 5,

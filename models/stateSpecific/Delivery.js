@@ -34,6 +34,11 @@ const DeliverySchema = new mongoose.Schema({
         type: String,
         required: true,
     },
+    price: {  // 🆕 NEW FIELD
+        type: Number,
+        default: 0,
+        min: 0,
+    },
     feedback: {
         type: String,
     },

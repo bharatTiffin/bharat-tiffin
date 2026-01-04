@@ -10,6 +10,7 @@ const getAllCustomers = async (req, res) => {
         const cacheKey = `userCreditDashboard:${tenantId}`; // Unique key for caching
         console.log("cachekey: ", cacheKey)
         
+        const { planType } = req.query;
         // 1. Check if data is in Redis
         // const cachedData = await redisClient.get(cacheKey);
         // if (cachedData) {
@@ -25,6 +26,11 @@ const getAllCustomers = async (req, res) => {
             return res.status(400).json({ message: "Invalid Tenant ID format" });
         }
         const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
+
+        const matchConditions = {
+            tenantId: objectIdTenantId,
+            role: { $in: ["customer", "guest"] }
+        };
 
         // Fetch all users with their credit details and meal plan
         const customers = await User.aggregate([
@@ -59,6 +65,11 @@ const getAllCustomers = async (req, res) => {
                     preserveNullAndEmptyArrays: true, // If no meal plan, still return user
                 },
             },
+            ...(planType ? [{
+                $match: {
+                    'mealPlanDetails.type': planType
+                }
+            }] : []),
             {
                 $project: {
                     name: 1,
@@ -68,10 +79,20 @@ const getAllCustomers = async (req, res) => {
                       $ifNull: ['$isQRScannerActive', true] 
                     },
                     availableCredits: '$creditDetails.availableCredits',
+                    inrBalance: {
+                        $ifNull: ['$creditDetails.inrBalance', 0]
+                    },
                     usedCredits: '$creditDetails.usedCredits',
                     mealPlanName: '$mealPlanDetails.name',
                     mealPlanDescription: '$mealPlanDetails.description',
                     mealPlanType: '$mealPlanDetails.type',
+                    mealPlanPaymentMode: {
+                        $cond: {
+                            if: { $eq: ['$mealPlanDetails.type', 'Tiffin System'] },
+                            then: '$mealPlanDetails.paymentMode',
+                            else: '$$REMOVE'
+                        }
+                    },
                     mealPlanCredits: '$mealPlanDetails.credits',
                     mealPlanExpiryDate: '$creditDetails.mealPlanExpiryDate',
                     // Conditionally include allowances for Dine In plans
@@ -221,6 +242,121 @@ const calculateExpiryDate = (validity) => {
 
 
 
+// const renewCustomerPlan = async (req, res) => {
+//   try {
+//     console.log("renewCustomerPlan API Hit!!!");
+//     const { customerId } = req.body;
+//     const tenantId = req.user.tenantId;
+    
+//     const { Credit, MealPlan, Payment, User } = req.models;
+    
+//     // 1. Get customer's current credit/plan info
+//     const credit = await Credit.findOne({ user: customerId, tenantId });
+//     if (!credit) {
+//       return res.status(404).json({ message: "Customer not found" });
+//     }
+    
+//     // 2. Get the meal plan details
+//     const mealPlan = await MealPlan.findById(credit.mealPlan);
+//     if (!mealPlan) {
+//       return res.status(404).json({ message: "Meal plan not found" });
+//     }
+    
+//     // 3. Get user details for payment
+//     const user = await User.findById(customerId);
+    
+//     // 4. Create payment record automatically (marked as SUCCESS since admin is doing it)
+//     const payment = new Payment({
+//       tenantId,
+//       userId: customerId,
+//       guestUserId: customerId,
+//       transactionId: `ADMIN_RENEW_${Date.now()}`,
+//       amount: mealPlan.price,
+//       status: "SUCCESS",
+//       name: user.name,
+//       contact: user.contact,
+//       planDetails: {
+//         mealPlanId: mealPlan._id,
+//         name: mealPlan.name,
+//         type: mealPlan.type,
+//         price: mealPlan.price,
+//         validity: mealPlan.validity
+//       },
+//       response: true
+//     });
+//     await payment.save();
+    
+//     // 5. Update credits based on plan type
+//     if (mealPlan.type === "Dine In") {
+//       // For Dine In: Add new allowances to existing creditBalances
+//       const newAllowances = mealPlan.allowances.map(allowance => ({
+//         mealType: allowance.mealType,
+//         remaining: allowance.quantity
+//       }));
+      
+//       newAllowances.forEach(newAllowance => {
+//         const existingBalance = credit.creditBalances.find(
+//           cb => cb.mealType === newAllowance.mealType
+//         );
+//         if (existingBalance) {
+//           existingBalance.remaining += newAllowance.remaining; // ADD to existing
+//         } else {
+//           credit.creditBalances.push(newAllowance); // Add new meal type
+//         }
+//       });
+//     } else {
+//       // For Tiffin System/Custom Plan: Add new credits 
+//       //ai here we have to add the inr not the credits ohaky ?
+//       credit.availableCredits += mealPlan.credits;
+//     }
+    
+//     // 6. Extend expiry date
+//     // const newExpiryDate = new Date(credit.mealPlanExpiryDate);
+//     // newExpiryDate.setDate(newExpiryDate.getDate() + mealPlan.validity);
+//     // credit.mealPlanExpiryDate = newExpiryDate;
+//     // credit.mealPlanValidity += mealPlan.validity;
+
+// // 6. Extend expiry date - carry forward remaining validity if not yet expired
+// const currentDate = new Date();
+// currentDate.setHours(0, 0, 0, 0);  // Normalize to midnight
+
+// const existingExpiryDate = credit.mealPlanExpiryDate ? new Date(credit.mealPlanExpiryDate) : null;
+// let extensionStartDate = currentDate;
+
+// if (existingExpiryDate && existingExpiryDate > currentDate) {
+//   // Still time left on current plan; extend from the existing expiry
+//   extensionStartDate = new Date(existingExpiryDate);
+// }
+
+// const newExpiryDate = new Date(extensionStartDate);
+// newExpiryDate.setDate(newExpiryDate.getDate() + mealPlan.validity);
+
+// credit.mealPlanExpiryDate = newExpiryDate;
+
+// const MS_PER_DAY = 24 * 60 * 60 * 1000;
+// const remainingDays = Math.ceil((newExpiryDate.getTime() - currentDate.getTime()) / MS_PER_DAY);
+// credit.mealPlanValidity = Math.max(remainingDays, mealPlan.validity);
+
+    
+//     await credit.save();
+    
+//     // 7. Clear cache
+//     // await redisClient.del(`dashboard:${tenantId}`);
+//     // await redisClient.del(`userCreditDashboard:${tenantId}`);
+    
+//     return res.status(200).json({
+//       success: true,
+//       message: "Customer plan renewed successfully!",
+//       credit,
+//       payment
+//     });
+    
+//   } catch (error) {
+//     console.error("Error renewing customer plan:", error);
+//     return res.status(500).json({ message: "Server error" });
+//   }
+// };
+
 const renewCustomerPlan = async (req, res) => {
   try {
     console.log("renewCustomerPlan API Hit!!!");
@@ -259,13 +395,14 @@ const renewCustomerPlan = async (req, res) => {
         name: mealPlan.name,
         type: mealPlan.type,
         price: mealPlan.price,
-        validity: mealPlan.validity
+        validity: mealPlan.validity,
+        paymentMode: mealPlan.paymentMode // 🆕 Include payment mode in payment record
       },
       response: true
     });
     await payment.save();
     
-    // 5. Update credits based on plan type
+    // 5. Update credits/balance based on plan type and payment mode
     if (mealPlan.type === "Dine In") {
       // For Dine In: Add new allowances to existing creditBalances
       const newAllowances = mealPlan.allowances.map(allowance => ({
@@ -283,38 +420,57 @@ const renewCustomerPlan = async (req, res) => {
           credit.creditBalances.push(newAllowance); // Add new meal type
         }
       });
+      
+      console.log("✅ Dine In: Added meal allowances to creditBalances");
+      
+    } else if (mealPlan.type === "Tiffin System") {
+      // 🆕 Check payment mode for Tiffin System
+      if (mealPlan.paymentMode === 'INR_ONLY') {
+        // ✅ For INR_ONLY: Add to INR balance
+        credit.inrBalance = (credit.inrBalance || 0) + mealPlan.price;
+        credit.availableCredits = 0; // Ensure credits are zero
+        credit.creditBalances = []; // Clear any credit balances
+        console.log(`✅ Tiffin System (INR_ONLY): Added ₹${mealPlan.price} to INR balance. New balance: ₹${credit.inrBalance}`);
+        
+      } else {
+        // ✅ For CREDITS_ONLY: Add to availableCredits
+        credit.availableCredits = (credit.availableCredits || 0) + mealPlan.credits;
+        console.log(`✅ Tiffin System (CREDITS_ONLY): Added ${mealPlan.credits} credits. New total: ${credit.availableCredits}`);
+      }
+      
     } else {
-      // For Tiffin System/Custom Plan: Add new credits
-      credit.availableCredits += mealPlan.credits;
+      // For Custom Plan: Add new credits (if applicable)
+      if (mealPlan.credits) {
+        credit.availableCredits = (credit.availableCredits || 0) + mealPlan.credits;
+        console.log(`✅ Custom Plan: Added ${mealPlan.credits} credits. New total: ${credit.availableCredits}`);
+      }
     }
     
-    // 6. Extend expiry date
-    // const newExpiryDate = new Date(credit.mealPlanExpiryDate);
-    // newExpiryDate.setDate(newExpiryDate.getDate() + mealPlan.validity);
-    // credit.mealPlanExpiryDate = newExpiryDate;
-    // credit.mealPlanValidity += mealPlan.validity;
+    // 6. Extend expiry date - carry forward remaining validity if not yet expired
+    const currentDate = new Date();
+    currentDate.setHours(0, 0, 0, 0);  // Normalize to midnight
 
-// 6. Extend expiry date - carry forward remaining validity if not yet expired
-const currentDate = new Date();
-currentDate.setHours(0, 0, 0, 0);  // Normalize to midnight
+    const existingExpiryDate = credit.mealPlanExpiryDate ? new Date(credit.mealPlanExpiryDate) : null;
+    let extensionStartDate = currentDate;
 
-const existingExpiryDate = credit.mealPlanExpiryDate ? new Date(credit.mealPlanExpiryDate) : null;
-let extensionStartDate = currentDate;
+    if (existingExpiryDate && existingExpiryDate > currentDate) {
+      // Still time left on current plan; extend from the existing expiry
+      extensionStartDate = new Date(existingExpiryDate);
+      console.log(`📅 Plan still active. Extending from existing expiry: ${existingExpiryDate.toLocaleDateString()}`);
+    } else {
+      console.log(`📅 Plan expired or new. Starting extension from today: ${currentDate.toLocaleDateString()}`);
+    }
 
-if (existingExpiryDate && existingExpiryDate > currentDate) {
-  // Still time left on current plan; extend from the existing expiry
-  extensionStartDate = new Date(existingExpiryDate);
-}
+    const newExpiryDate = new Date(extensionStartDate);
+    newExpiryDate.setDate(newExpiryDate.getDate() + mealPlan.validity);
 
-const newExpiryDate = new Date(extensionStartDate);
-newExpiryDate.setDate(newExpiryDate.getDate() + mealPlan.validity);
+    credit.mealPlanExpiryDate = newExpiryDate;
 
-credit.mealPlanExpiryDate = newExpiryDate;
+    const MS_PER_DAY = 24 * 60 * 60 * 1000;
+    const remainingDays = Math.ceil((newExpiryDate.getTime() - currentDate.getTime()) / MS_PER_DAY);
+    credit.mealPlanValidity = Math.max(remainingDays, mealPlan.validity);
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-const remainingDays = Math.ceil((newExpiryDate.getTime() - currentDate.getTime()) / MS_PER_DAY);
-credit.mealPlanValidity = Math.max(remainingDays, mealPlan.validity);
-
+    console.log(`📅 New expiry date: ${newExpiryDate.toLocaleDateString()} (${credit.mealPlanValidity} days)`);
     
     await credit.save();
     
@@ -334,6 +490,7 @@ credit.mealPlanValidity = Math.max(remainingDays, mealPlan.validity);
     return res.status(500).json({ message: "Server error" });
   }
 };
+
 
 const getRepeatedCustomers = async (req, res) => {
   try {

@@ -14,12 +14,12 @@ const createMeal = async (req, res) => {
     }
     const objectIdTenantId = new mongoose.Types.ObjectId(tenantId);
 
-    const { mealType, itemName, date } = req.body;
+    const { mealType, itemName, date, price = 0  } = req.body;
     if (!itemName || !date) {
       return res.status(400).json({ message: "Item name and date are required" });
     }
 
-    const newMeal = new Meal({ tenantId: objectIdTenantId, mealType, itemName, date });
+    const newMeal = new Meal({ tenantId: objectIdTenantId, mealType, itemName, date ,price: Number(price)});
     await newMeal.save();
 
     // Fetch all users with valid FCM tokens
@@ -59,7 +59,8 @@ const createMeal = async (req, res) => {
             mealId: newMeal._id.toString(),
             mealType,
             itemName,
-            date
+            date,
+            price: price.toString()
           },
         }));
 
@@ -89,7 +90,8 @@ const createMeal = async (req, res) => {
                 mealId: newMeal._id.toString(),
                 mealType,
                 itemName,
-                date
+                date,
+                price: price.toString()
               },
             };
 
@@ -162,9 +164,15 @@ const getAllMeal = async (req, res) => {
     const meals = await Meal.find({ tenantId: objectIdTenantId });
 
     // Format meals as "ItemName (MealType)"
+    // const formattedMeals = meals.map(meal => ({
+    //   ...meal.toObject(),
+    //   displayName: `${meal.itemName} (${meal.mealType})`
+    // }));
     const formattedMeals = meals.map(meal => ({
       ...meal.toObject(),
-      displayName: `${meal.itemName} (${meal.mealType})`
+      displayName: meal.price > 0 
+        ? `${meal.itemName} (${meal.mealType}) - ₹${meal.price}` 
+        : `${meal.itemName} (${meal.mealType})`
     }));
 
     res.status(200).json(formattedMeals);

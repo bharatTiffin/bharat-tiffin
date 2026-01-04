@@ -108,6 +108,7 @@ const getUserData = async (req, res) => {
                 responseData.credits = {
                     available: creditDetails.availableCredits,
                     used: creditDetails.usedCredits,
+                    inrBalance: creditDetails.inrBalance || 0,
                     lowCreditThreshold: creditDetails.lowCreditThreshold,
                     creditBalances: [], // Empty for regular plans
                     expiryDate: creditDetails.mealPlanExpiryDate,
