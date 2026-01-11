@@ -11,10 +11,16 @@ const MealPrefSchema = new mongoose.Schema({
         ref: "Tenant",
         required: true
     },
-    mealPref: {
-        type: [String], // Array of strings
-        default: []
-    },
+    mealPref: [{
+        mealName: {
+            type: String,
+            required: true
+        },
+        createdAt: {
+            type: Date,
+            default: Date.now
+        }
+      }],
     createdAt: {
         type: Date,
         default: Date.now

@@ -1,7 +1,7 @@
 const express = require("express")
 const router = express.Router()
 const {
-    getDeliveryUsers,getTiffinSystemCustomers,assignDelivery,getAllDeliveries,deleteDelivery,refundCredits,adminReportMissedTiffins
+    getSelfDeliveries,getDeliveryUsers,getTiffinSystemCustomers,assignDelivery,getAllDeliveries,deleteDelivery,refundCredits,adminReportMissedTiffins
 } = require("../../controllers/admin/deliveryController")
 
 const { tenantMiddleware } = require("../../middlewares/tenantMiddleware")
@@ -17,5 +17,8 @@ router.get("/getAllDeliveries",verifyAdmin,tenantMiddleware,getAllDeliveries)
 router.delete("/deleteDelivery/delete/:deliveryId/:customerId/:id",verifyAdmin,tenantMiddleware,deleteDelivery)
 router.get("/adminReportMissedTiffins",verifyAdmin,tenantMiddleware,adminReportMissedTiffins)
 router.post("/refundCredits",verifyAdmin,tenantMiddleware,refundCredits)
+
+router.get("/getSelfDeliveries",verifyAdmin,tenantMiddleware,getSelfDeliveries)
+
 
 module.exports = router

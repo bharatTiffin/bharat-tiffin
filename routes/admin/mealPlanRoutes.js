@@ -2,7 +2,7 @@ const express = require("express");
 const {verifyAdmin} = require("../../middlewares/adminAuth")
 const {auth} = require("../../middlewares/auth")
 const {tenantMiddleware} = require("../../middlewares/tenantMiddleware")
-const { getAllMealPlansAddCustomer,deleteMealPref,sendMealReminderNotification,getAllUsersWithMealPref,deductCreditsAndNotify,mealPlan,mealPlanEdit,getAllMealPlans,deleteMealPlan,getOptOutReports,deleteOptOutById } = require("../../controllers/admin/mealPlanController")
+const { selfMark,getAllMealPlansAddCustomer,deleteMealPref,sendMealReminderNotification,getAllUsersWithMealPref,deductCreditsAndNotify,mealPlan,mealPlanEdit,getAllMealPlans,deleteMealPlan,getOptOutReports,deleteOptOutById } = require("../../controllers/admin/mealPlanController")
 const router = express.Router();
 
 router.post("/meal-plans",verifyAdmin,tenantMiddleware,mealPlan);
@@ -16,6 +16,7 @@ router.post("/deleteOptOutById",verifyAdmin,tenantMiddleware,deleteOptOutById)
 
 router.get("/getMealPreferences", verifyAdmin,tenantMiddleware,getAllUsersWithMealPref);
 router.post("/deductCreditsAndNotify", verifyAdmin,tenantMiddleware,deductCreditsAndNotify);
+router.post("/selfMark", verifyAdmin,tenantMiddleware,selfMark);
 router.post("/sendMealReminderNotification", verifyAdmin,tenantMiddleware,sendMealReminderNotification);
 router.post("/deleteMealPref", verifyAdmin,tenantMiddleware,deleteMealPref);
 

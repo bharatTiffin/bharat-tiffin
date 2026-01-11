@@ -157,6 +157,7 @@ const assignDelivery = async (req, res) => {
     const Credit = req.dbConnection.model("Credit", CreditSchema);
 
     const customerAssignment = req.body;
+    console.log("req.body:", req.body);
     const { mealPrefId, mealItem } = req.body[0] || {};
 
     // ============================================
@@ -167,15 +168,28 @@ const assignDelivery = async (req, res) => {
       
       const MealPref = req.dbConnection.model("MealPref", MealPrefSchema);
       const mealPrefDoc = await MealPref.findById(mealPrefId);
+      console.log("mealPrefDoc:", mealPrefDoc);
+
+      // if (mealPrefDoc) {
+      //   mealItem.forEach(mealStr => {
+      //     const mealToRemove = mealStr.split(' ')[0];
+      //     mealPrefDoc.mealPref = mealPrefDoc.mealPref.filter(item => {
+      //       const mainName = item.split(' ')[0];
+      //       return mainName !== mealToRemove;
+      //     });
+      //   });
 
       if (mealPrefDoc) {
-        mealItem.forEach(mealStr => {
-          const mealToRemove = mealStr.split(' ')[0];
-          mealPrefDoc.mealPref = mealPrefDoc.mealPref.filter(item => {
-            const mainName = item.split(' ')[0];
-            return mainName !== mealToRemove;
-          });
+      mealItem.forEach(mealObj => {
+        // mealObj is now the full object: { _id: "...", mealName: "...", ... }
+        const mealIdToRemove = mealObj._id.toString(); 
+        
+        // Filter the mealPref array, keeping only items where the _id does NOT match
+        mealPrefDoc.mealPref = mealPrefDoc.mealPref.filter(item => {
+          // We compare the MongoDB ObjectId (item._id) to the string ID we received
+          return item._id.toString() !== mealIdToRemove;
         });
+      });
 
         if (mealPrefDoc.mealPref.length === 0) {
           await MealPref.findByIdAndDelete(mealPrefId);
@@ -199,40 +213,40 @@ const assignDelivery = async (req, res) => {
     // ============================================
     // 3️⃣ Check Tenant Plan & Limits
     // ============================================
-    const tenant = await Tenant.findOne({ tenantId: new mongoose.Types.ObjectId(tenantId) });
-    if (!tenant) return res.status(404).json({ message: "Tenant not found" });
+    // const tenant = await Tenant.findOne({ tenantId: new mongoose.Types.ObjectId(tenantId) });
+    // if (!tenant) return res.status(404).json({ message: "Tenant not found" });
 
-    const today = new Date();
-    if (tenant.planExpiry && new Date(tenant.planExpiry) < today) {
-      return res.status(402).json({
-        error: true,
-        message: "Please Contact us at bharattiffin.help@gmail.com to resolve issue.",
-      });
-    }
+    // const today = new Date();
+    // if (tenant.planExpiry && new Date(tenant.planExpiry) < today) {
+    //   return res.status(402).json({
+    //     error: true,
+    //     message: "Please Contact us at bharattiffin.help@gmail.com to resolve issue.",
+    //   });
+    // }
 
-    let maxDeliveries = 0;
-    const { planType } = tenant;
-    if (planType === "starter") maxDeliveries = 15;
-    else if (planType === "professional") maxDeliveries = 200;
-    else if (planType === "enterprise") maxDeliveries = Infinity;
+    // let maxDeliveries = 0;
+    // const { planType } = tenant;
+    // if (planType === "starter") maxDeliveries = 15;
+    // else if (planType === "professional") maxDeliveries = 200;
+    // else if (planType === "enterprise") maxDeliveries = Infinity;
 
-    // Count today's deliveries
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date();
-    endOfDay.setHours(23, 59, 59, 999);
+    // // Count today's deliveries
+    // const startOfDay = new Date();
+    // startOfDay.setHours(0, 0, 0, 0);
+    // const endOfDay = new Date();
+    // endOfDay.setHours(23, 59, 59, 999);
 
-    const deliveryCount = await Delivery.countDocuments({
-      tenantId,
-      createdAt: { $gte: startOfDay, $lte: endOfDay }
-    });
+    // const deliveryCount = await Delivery.countDocuments({
+    //   tenantId,
+    //   createdAt: { $gte: startOfDay, $lte: endOfDay }
+    // });
 
-    if (deliveryCount + customerAssignments.length > maxDeliveries) {
-      return res.status(400).json({
-        error: true,
-        message: `You can only assign maximum ${maxDeliveries} deliveries per day`
-      });
-    }
+    // if (deliveryCount + customerAssignments.length > maxDeliveries) {
+    //   return res.status(400).json({
+    //     error: true,
+    //     message: `You can only assign maximum ${maxDeliveries} deliveries per day`
+    //   });
+    // }
 
     // ============================================
     // 4️⃣ Fetch Customer & Credit Data
@@ -362,7 +376,8 @@ const assignDelivery = async (req, res) => {
     const savedDeliveries = [];
     for (const assignment of customerAssignments) {
       const { customerId, deliveryPersonId, status = 'Pending', date, mealItem, price = 0 } = assignment;
-
+      console.log("Processing assignment:", assignment);
+      console.log("mealItem:", mealItem);
       if (!customerMap[customerId]) {
         return res.status(404).json({ message: `Customer with ID ${customerId} not found` });
       }
@@ -444,6 +459,38 @@ const assignDelivery = async (req, res) => {
 };
 
 
+const getSelfDeliveries = async (req, res) => {
+    try {
+        const tenantId = req.user.tenantId;
+        const { Delivery } = req.models;
+
+        const deliveryPersonId = req.user.id;
+        if (!tenantId) {
+            return res.status(400).json({
+                success: false,
+                message: "Tenant ID is required.",
+            });
+        }
+        console.log("deliveryPersonId:", deliveryPersonId);
+        console.log("Fetching self deliveries...");
+        const deliveries = await Delivery
+            .find({ tenantId })
+            .populate('customer', 'name email contact address latitude longitude')
+            .exec();
+        console.log("deliveries:", deliveries);
+        res.status(200).json({
+            success: true,
+            message: 'Deliveries fetched successfully',
+            deliveries,
+        });
+    } catch (error) {
+        console.error("Error fetching self deliveries:", error);
+        res.status(500).json({
+            success: false,
+            message: 'Server error, please try again later.',
+        });
+    }
+}
 
 
 
@@ -454,7 +501,8 @@ const getAllDeliveries = async (req, res) => {
         const Delivery = req.dbConnection.model("Delivery", DeliverySchema);
         const User = req.dbConnection.model("User", UserSchema);
         const tenantId = req.user.tenantId;
-        
+        console.log("Admin user id:", req.user.id); 
+        // in this if deliveryPerson id is == req.user.id then then he is admin we have to separetly fetch its al deliveries
         if (!tenantId) {
             return res.status(400).json({
                 success: false,
@@ -469,6 +517,7 @@ const getAllDeliveries = async (req, res) => {
             .populate('customer', 'name email contact') 
             .populate('deliveryPerson', 'name email contact')
             .exec();
+        console.log("deliveries:", deliveries);
 
         if (!deliveries.length) {
             return res.status(200).json({
@@ -476,6 +525,10 @@ const getAllDeliveries = async (req, res) => {
                 message: "No deliveries found.",
             });
         }
+
+        const adminDeliveries = deliveries.filter(d =>
+            !d.deliveryPerson && d.customer
+        );
 
         // Organize deliveries by delivery person
         const deliveryPersonList = deliveries.reduce((acc, delivery) => {
@@ -518,6 +571,34 @@ const getAllDeliveries = async (req, res) => {
         }, {});
 
         const structuredResponse = Object.values(deliveryPersonList);
+
+        // 🆕 Add admin deliveries separately
+        if (adminDeliveries.length > 0) {
+            structuredResponse.push({
+                deliveryPerson: {
+                    _id: req.user.id,
+                    name: "Admin",
+                    email: "admin",
+                    contact: "-"
+                },
+                deliveries: adminDeliveries.map(d => ({
+                    _id: d._id,
+                    customer: {
+                        _id: d.customer._id,
+                        name: d.customer.name,
+                        email: d.customer.email,
+                        contact: d.customer.contact,
+                    },
+                    status: d.status,
+                    collectionStatus: d.collectionStatus,
+                    date: d.date,
+                    feedback: d.feedback || "No Feedback",
+                    createdAt: d.createdAt,
+                    mealOrder: d.mealOrder || [],
+                    price: d.price || 0
+                }))
+            });
+        }
 
         res.status(200).json({
             success: true,
@@ -772,4 +853,4 @@ const refundCredits = async (req, res) => {
 
 
 
-module.exports = { getDeliveryUsers,getTiffinSystemCustomers, assignDelivery, getAllDeliveries,deleteDelivery,adminReportMissedTiffins,refundCredits};
+module.exports = { getSelfDeliveries,getDeliveryUsers,getTiffinSystemCustomers, assignDelivery, getAllDeliveries,deleteDelivery,adminReportMissedTiffins,refundCredits};

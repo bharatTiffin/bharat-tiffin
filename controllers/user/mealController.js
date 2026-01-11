@@ -1126,4 +1126,65 @@ const clearTiffinModal = async (req, res) => {
 
 
 
-module.exports = { clearTiffinModal,getAllMealPlans2,getAllMealPlans,purchaseMealPlan,updateDeliveryStatus,closeTiffinModal,getDeliverUserData,notifyCustomerTiffin,getDeliveryDetails,optOutMeal,getNotCollectedDeliveriesByUserId,updateDeliveryCollectionStatus };
+// Example path: controllers/mealHistoryController.js
+
+const getMealDeliveryHistory = async (req, res) => {
+    try {
+        const userId = req.user.id; 
+        console.log(`Fetching delivery history for User ID: ${userId}`);
+
+      const { User,Delivery } = req.models; 
+
+        if (!Delivery) {
+            console.error("Delivery model not found on request object.");
+            return res.status(500).json({
+                success: false,
+                message: "Internal server error: Delivery model not available.",
+            });
+        }
+        const query = {
+            customer: userId,
+        };
+
+        const options = {
+            sort: { date: -1 },
+            limit: 40, 
+        };
+
+        // 5. Execute the query
+        const deliveryHistory = await Delivery.find(query, null, options)
+            .lean() // Use .lean() for faster query results as it returns plain JavaScript objects
+            .exec();
+
+        // 6. Handle the result
+        if (!deliveryHistory || deliveryHistory.length === 0) {
+            console.log(`No delivery history found for user ${userId}.`);
+            return res.status(200).json({
+                success: true,
+                message: "No meal delivery history found for this user.",
+                data: [],
+            });
+        }
+
+        console.log(`Successfully retrieved ${deliveryHistory.length} deliveries.`);
+        console.log(deliveryHistory);
+        
+        return res.status(200).json({
+            success: true,
+            message: "Meal delivery history retrieved successfully.",
+            count: deliveryHistory.length,
+            data: deliveryHistory,
+        });
+
+    } catch (error) {
+        console.error("Error fetching meal delivery history:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to retrieve meal delivery history.",
+            error: error.message,
+        });
+    }
+};
+
+
+module.exports = { getMealDeliveryHistory,clearTiffinModal,getAllMealPlans2,getAllMealPlans,purchaseMealPlan,updateDeliveryStatus,closeTiffinModal,getDeliverUserData,notifyCustomerTiffin,getDeliveryDetails,optOutMeal,getNotCollectedDeliveriesByUserId,updateDeliveryCollectionStatus };

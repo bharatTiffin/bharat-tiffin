@@ -402,6 +402,7 @@ const deleteOptOutById = async (req, res) => {
   }
 };
 
+
 const getAllUsersWithMealPref = async (req, res) => {
     try {
         console.log("getAllUsersWithMealPref middleware invoked");
@@ -419,10 +420,9 @@ const getAllUsersWithMealPref = async (req, res) => {
 
         // 1️⃣ Get all users of the tenant (excluding delivery role)
         const users = await User.find({
-            tenantId: tenantId,
+            tenantId,
             role: { $ne: "delivery" }
         }).select("_id name contact fcmToken");
-        console.log("Fetched users:", users);
 
         if (!users.length) {
             return res.status(200).json({
@@ -432,19 +432,17 @@ const getAllUsersWithMealPref = async (req, res) => {
             });
         }
 
-        // 2️⃣ Get users with at least 1 available credit
+        // 2️⃣ Get users with available credits OR INR balance
         const userIds = users.map(u => u._id);
+
         const usersWithCredits = await Credit.find({
-            tenantId: tenantId,
+            tenantId,
             user: { $in: userIds },
-            // availableCredits: { $gt: 0 } // Only users with more than 0 credits
             $or: [
-              { availableCredits: { $gt: 0 } },
-              { inrBalance: { $gt: 0 } }
+                { availableCredits: { $gt: 0 } },
+                { inrBalance: { $gt: 0 } }
             ]
         }).select("user");
-        
-        console.log("Users with credits:", usersWithCredits);
 
         if (!usersWithCredits.length) {
             return res.status(200).json({
@@ -454,36 +452,55 @@ const getAllUsersWithMealPref = async (req, res) => {
             });
         }
 
-        // 3️⃣ Filter users to only those with credits
-        const userIdsWithCredits = usersWithCredits.map(credit => credit.user.toString());
-        const filteredUsers = users.filter(user => 
+        // 3️⃣ Filter users who have credits
+        const userIdsWithCredits = usersWithCredits.map(c => c.user.toString());
+
+        const filteredUsers = users.filter(user =>
             userIdsWithCredits.includes(user._id.toString())
         );
 
-        // 4️⃣ Get meal preferences for filtered users
+        // 4️⃣ Fetch ALL meal preference documents for these users
         const mealPrefs = await MealPref.find({
             userId: { $in: filteredUsers.map(u => u._id) },
-            tenantId: tenantId
-        }).select("_id userId mealPref");
+            tenantId
+        }).select("_id userId mealPref createdAt");
 
-        // 5️⃣ Convert mealPrefs into a map with id + mealPref
+        // 5️⃣ Build map → MERGE meals instead of overwrite
         const mealPrefMap = {};
+
         mealPrefs.forEach(pref => {
-            mealPrefMap[pref.userId.toString()] = {
-                mealPrefId: pref._id.toString(),
-                meals: pref.mealPref || []
-            };
+            const userId = pref.userId.toString();
+
+            if (!mealPrefMap[userId]) {
+                mealPrefMap[userId] = {
+                    mealPrefId: pref._id.toString(), // keep latest or first
+                    meals: []
+                };
+            }
+
+            mealPrefMap[userId].meals.push(...(pref.mealPref || []));
         });
 
-        // 6️⃣ Merge user info + preferences (only for users with credits)
-        const result = filteredUsers.map(user => ({
-            id: user._id.toString(),
-            customerName: user.name,
-            customerContact: user.contact || "",
-            fcmToken: user.fcmToken || null,
-            mealPrefId: mealPrefMap[user._id.toString()]?.mealPrefId || null,
-            preferredMeals: mealPrefMap[user._id.toString()]?.meals || []
-        }));
+        // 6️⃣ Remove duplicate meals per user
+        Object.keys(mealPrefMap).forEach(userId => {
+            mealPrefMap[userId].meals = [
+                ...new Set(mealPrefMap[userId].meals)
+            ];
+        });
+
+        // 7️⃣ Merge user info + preferences
+        const result = filteredUsers.map(user => {
+            const prefData = mealPrefMap[user._id.toString()] || {};
+
+            return {
+                id: user._id.toString(),
+                customerName: user.name,
+                customerContact: user.contact || "",
+                fcmToken: user.fcmToken || null,
+                mealPrefId: prefData.mealPrefId || null,
+                preferredMeals: prefData.meals || []
+            };
+        });
 
         console.log("Fetched users with meal preferences and credits:", result);
 
@@ -501,136 +518,6 @@ const getAllUsersWithMealPref = async (req, res) => {
         });
     }
 };
-
-
-
-// const deductCreditsAndNotify = async (req, res) => {
-//     try {
-//         console.log("deductCreditsAndNotify invoked");
-
-//         const { Credit, User, MealPref } = req.models; // Added MealPref model
-//         const { userId, mealPrefId,deductionAmount } = req.body; // mealPrefId from frontend
-
-//         const tenantId = req.user.tenantId;
-
-//         if (!userId || !tenantId) {
-//             return res.status(400).json({
-//                 success: false,
-//                 message: "User ID and Tenant ID are required."
-//             });
-//         }
-
-//         // 1️⃣ Get user
-//         const user = await User.findOne({ _id: userId, tenantId });
-//         if (!user) {
-//             return res.status(404).json({
-//                 success: false,
-//                 message: "User not found."
-//             });
-//         }
-
-//         // 2️⃣ Get credits
-//         const creditDoc = await Credit.findOne({ user: userId, tenantId });
-//         if (!creditDoc) {
-//             return res.status(404).json({
-//                 success: false,
-//                 message: "Credits not found for this user."
-//             });
-//         }
-
-//         const amountToDeduct = deductionAmount || 1;
-
-//         if (creditDoc.inrBalance < amountToDeduct) {
-//             return res.status(400).json({
-//                 success: false,
-//                 message: `Insufficient INR balance. Current balance: ₹${creditDoc.inrBalance}`
-//             });
-//         }
-
-//         // if (creditDoc.availableCredits <= 0) {
-//         //     return res.status(400).json({
-//         //         success: false,
-//         //         message: "No available credits to deduct."
-//         //     });
-//         // }
-
-//         // 3️⃣ Deduct inr
-//         creditDoc.inrBalance -= amountToDeduct;
-//         await creditDoc.save();
-//         console.log(`INR balance updated for ${user.name}: ₹${creditDoc.inrBalance} remaining.`);
-//         // console.log(`Credits updated for ${user.name}: ${creditDoc.availableCredits} remaining.`);
-
-//         // 4️⃣ If mealPrefId provided, delete that document
-//         if (mealPrefId) {
-//             const deletedPref = await MealPref.deleteOne({ _id: mealPrefId, userId: userId, tenantId });
-//             if (deletedPref.deletedCount > 0) {
-//                 console.log(`✅ MealPref ${mealPrefId} deleted for user ${user.name}`);
-//             } else {
-//                 console.warn(`⚠ MealPref ${mealPrefId} not found or already deleted`);
-//             }
-//         }
-
-//         // 5️⃣ Prepare notification
-//         const pushToken = user.fcmToken;
-//         const messageTitle = "Thank you for today's meal!";
-//         const messageBody = `We have deducted 1 credit. Remaining: ${creditDoc.availableCredits}`;
-
-//         if (pushToken) {
-//             if (pushToken.startsWith('ExponentPushToken')) {
-//                 // Expo push
-//                 if (!Expo.isExpoPushToken(pushToken)) {
-//                     console.warn(`Invalid Expo push token for user ${user.name}`);
-//                 } else {
-//                     const expoMessage = [{
-//                         to: pushToken,
-//                         sound: 'default',
-//                         title: messageTitle,
-//                         body: messageBody,
-//                         data: { userId, tenantId }
-//                     }];
-//                     try {
-//                         const tickets = await expo.sendPushNotificationsAsync(expoMessage);
-//                         console.log("Expo notification sent:", tickets);
-//                     } catch (expoError) {
-//                         console.error("Expo notification error:", expoError);
-//                     }
-//                 }
-//             } else {
-//                 // FCM push
-//                 const fcmMessage = {
-//                     notification: {
-//                         title: messageTitle,
-//                         body: messageBody
-//                     },
-//                     data: { userId: userId.toString(), tenantId: tenantId.toString() },
-//                     token: pushToken
-//                 };
-//                 try {
-//                     const fcmResponse = await admin.messaging().send(fcmMessage);
-//                     console.log("FCM notification sent:", fcmResponse);
-//                 } catch (fcmError) {
-//                     console.error("FCM notification error:", fcmError);
-//                 }
-//             }
-//         } else {
-//             console.warn(`User ${user.name} does not have a push token.`);
-//         }
-
-//         return res.status(200).json({
-//             success: true,
-//             message: "INR deducted, meal preference deleted if provided, and notification sent.",
-//             remainingCredits: creditDoc.availableCredits
-//         });
-
-//     } catch (error) {
-//         console.error("Error in deductCreditsAndNotify:", error);
-//         return res.status(500).json({
-//             success: false,
-//             message: "An error occurred while deducting credits and sending notification."
-//         });
-//     }
-// };
-
 
 const deductCreditsAndNotify = async (req, res) => {
     try {
@@ -814,6 +701,343 @@ const deductCreditsAndNotify = async (req, res) => {
 };
 
 
+// const selfMark = async (req, res) => {
+//      try {
+//      console.log("deductCreditsAndNotify invoked (Manual Admin Flow)");
+
+//      // 🆕 Removed MealPref from models as it's no longer used for deduction
+//      const { Credit, User, Delivery } = req.models;
+    
+//      // 🆕 Expecting amount and mealName directly from the frontend
+//      const { userId, amountToDeduct, mealName } = req.body;
+
+//      const tenantId = req.user.tenantId;
+
+//       if (!userId || !tenantId) {
+//          return res.status(400).json({
+//              success: false,
+//              message: "User ID and Tenant ID are required."
+//          });
+//       }
+
+//          // 1️⃣ Get user
+//      const user = await User.findOne({ _id: userId, tenantId });
+//          if (!user) {
+//              return res.status(404).json({
+//                  success: false,
+//                  message: "User not found."
+//              });
+//          }
+        
+//          // 2️⃣ Validate Compulsory INR Price
+//         let amount = Number(amountToDeduct);
+//         let mealsForNotification = mealName ? [mealName] : ['A meal'];
+
+//          if (isNaN(amount) || amount <= 0) {
+//              return res.status(400).json({
+//                  success: false,
+//                  message: "A valid INR price is compulsory for deduction."
+//              });
+//          }
+
+//          // 3️⃣ Get credits document
+//          const creditDoc = await Credit.findOne({ user: userId, tenantId });
+//          if (!creditDoc) {
+//              return res.status(404).json({
+//                  success: false,
+//                  message: "Credits not found for this user."
+//              });
+//          }
+
+//      // 4️⃣ Check if sufficient INR balance exists
+//      if (creditDoc.inrBalance < amount) {
+//          return res.status(400).json({
+//              success: false,
+//              message: `Insufficient INR balance. Current balance: ₹${creditDoc.inrBalance}, Required: ₹${amount}`
+//          });
+//      }
+    
+//      const today = new Date().toISOString().split("T")[0];
+
+//     const newDelivery = new Delivery({
+//         customer: userId,
+//         deliveryPerson: req.user.id,  //using the admin id who is marking this
+//         status:"Delivered",
+//         date: today,
+//         tenantId,
+//         mealOrder: [{
+//           _id: new mongoose.Types.ObjectId(),
+//           mealName: mealName,
+//           createdAt: new Date(),
+//         }],
+//         price: Number(amountToDeduct), // Save price but DON'T deduct yet
+//       });
+
+//       const saved = await newDelivery.save();
+
+
+//      // 5️⃣ Deduct INR balance
+//      creditDoc.inrBalance -= amount;
+//      await creditDoc.save();
+//      console.log(`INR balance updated for ${user.name}: ₹${creditDoc.inrBalance} remaining. Deducted: ₹${amount}`);
+
+//      // 6️⃣ Prepare notification (Using the provided mealName and amount)
+//      const pushToken = user.fcmToken;
+//      const messageTitle = "Thank you for today's meal!";
+    
+//      // Use the single meal name for the notification body
+//      const mealText = mealsForNotification.join(', ');
+//      const messageBody = `₹${amount} deducted for ${mealText}. Remaining balance: ₹${creditDoc.inrBalance}`;
+
+//         if (pushToken) {
+//            // ... (FCM/Expo notification logic remains the same, using amount) ...
+//         } else {
+//              console.warn(`User ${user.name} does not have a push token.`);
+//         }
+
+//      return res.status(200).json({
+//          success: true,
+//          // 🆕 Updated message to reflect the new flow
+//          message: "INR balance deducted and notification sent.", 
+//          remainingBalance: creditDoc.inrBalance,
+//          deductedAmount: amount,
+//          meals: mealsForNotification
+//      });
+
+//      } catch (error) {
+//      console.error("Error in deductCreditsAndNotify:", error);
+//      return res.status(500).json({
+//       success: false,
+//       message: "An error occurred while deducting balance and sending notification."
+//      });
+//      }
+// };
+
+const selfMark = async (req, res) => {
+  try {
+    console.log("selfMark invoked - Manual Admin Flow");
+
+    const { Credit, User, Delivery, MealPref } = req.models; // Added MealPref back
+
+    // Expecting amount, mealName (optional), and mealPref (optional) from frontend
+    const { userId, amountToDeduct, mealName, mealPref, mealPrefId } = req.body;
+    const tenantId = req.user.tenantId;
+
+    console.log("Request Body:", req.body);
+
+    // 1. Validate required fields
+    if (!userId || !tenantId) {
+      return res.status(400).json({
+        success: false,
+        message: "User ID and Tenant ID are required.",
+      });
+    }
+
+    // 2. Get user
+    const user = await User.findOne({ _id: userId, tenantId });
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
+
+    // 3. Validate amount
+    let amount = Number(amountToDeduct);
+    if (isNaN(amount) || amount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid INR price is compulsory for deduction.",
+      });
+    }
+
+    // 4. Get credits document
+    const creditDoc = await Credit.findOne({ user: userId, tenantId });
+    if (!creditDoc) {
+      return res.status(404).json({
+        success: false,
+        message: "Credits not found for this user.",
+      });
+    }
+
+    // 5. Check if sufficient INR balance exists
+    if (creditDoc.inrBalance < amount) {
+      return res.status(400).json({
+        success: false,
+        message: `Insufficient INR balance. Current balance: ${creditDoc.inrBalance}, Required: ${amount}`,
+      });
+    }
+
+    // 6. Prepare meal order array for delivery
+    let mealOrderArray = [];
+    let mealsForNotification = [];
+
+    // Handle custom meal
+    if (mealName && mealName.trim() !== "") {
+      mealOrderArray.push({
+        _id: new mongoose.Types.ObjectId(),
+        mealName: mealName,
+        createdAt: new Date(),
+      });
+      mealsForNotification.push(mealName);
+    }
+
+    // Handle preferred meals - Remove from MealPref collection
+    if (mealPref && Array.isArray(mealPref) && mealPref.length > 0) {
+      console.log(`Processing ${mealPref.length} preferred meals for removal`);
+      
+      // Add preferred meals to delivery order
+      mealPref.forEach((meal) => {
+        mealOrderArray.push({
+          _id: meal._id || new mongoose.Types.ObjectId(),
+          mealName: meal.mealName,
+          createdAt: meal.createdAt || new Date(),
+        });
+        mealsForNotification.push(meal.mealName);
+      });
+
+      // Remove these meals from user's MealPref document
+      if (mealPrefId) {
+        try {
+          const mealPrefDoc = await MealPref.findOne({
+            _id: mealPrefId,
+            userId: userId,
+            tenantId: tenantId,
+          });
+
+          if (mealPrefDoc) {
+            console.log("Found MealPref document:", mealPrefDoc._id);
+            console.log("Before removal - Total meals:", mealPrefDoc.mealPref.length);
+
+            // Get the IDs of meals to remove
+            const mealIdsToRemove = mealPref.map((meal) => meal._id.toString());
+            console.log("Meal IDs to remove:", mealIdsToRemove);
+
+            // Filter out the meals that match the IDs
+            const updatedMealPref = mealPrefDoc.mealPref.filter((existingMeal) => {
+              const existingMealId = existingMeal._id.toString();
+              return !mealIdsToRemove.includes(existingMealId);
+            });
+
+            console.log("After removal - Remaining meals:", updatedMealPref.length);
+
+            // If no meals left, delete the entire document
+            if (updatedMealPref.length === 0) {
+              await MealPref.deleteOne({ _id: mealPrefId, userId, tenantId });
+              console.log(`MealPref document ${mealPrefId} deleted (no meals remaining)`);
+            } else {
+              // Update the document with remaining meals
+              mealPrefDoc.mealPref = updatedMealPref;
+              await mealPrefDoc.save();
+              console.log(`MealPref document ${mealPrefId} updated with ${updatedMealPref.length} remaining meals`);
+            }
+          } else {
+            console.warn(`MealPref document ${mealPrefId} not found`);
+          }
+        } catch (prefError) {
+          console.error("Error removing meals from MealPref:", prefError);
+          // Don't fail the entire operation, just log the error
+        }
+      }
+    }
+
+    // 7. Create delivery record
+    const today = new Date().toISOString().split("T")[0];
+    const newDelivery = new Delivery({
+      customer: userId,
+      deliveryPerson: req.user._id, // Admin who is marking this
+      status: "Delivered",
+      date: today,
+      tenantId,
+      mealOrder: mealOrderArray,
+      price: Number(amountToDeduct),
+      collectionStatus: "Not Collected", // Default collection status
+    });
+
+    const saved = await newDelivery.save();
+    console.log("Delivery record created:", saved._id);
+
+    // 8. Deduct INR balance
+    creditDoc.inrBalance -= amount;
+    await creditDoc.save();
+    console.log(`INR balance updated for ${user.name}: ${creditDoc.inrBalance} remaining. Deducted: ${amount}`);
+
+    // 9. Send notification
+    const pushToken = user.fcmToken;
+    const messageTitle = "Thank you for today's meal!";
+    const mealText = mealsForNotification.join(", ") || "your meal";
+    const messageBody = `₹${amount} deducted for ${mealText}. Remaining balance: ₹${creditDoc.inrBalance}`;
+
+    if (pushToken) {
+      if (pushToken.startsWith("ExponentPushToken")) {
+        // Expo push notification
+        if (!Expo.isExpoPushToken(pushToken)) {
+          console.warn(`Invalid Expo push token for user ${user.name}`);
+        } else {
+          const expoMessage = {
+            to: pushToken,
+            sound: "default",
+            title: messageTitle,
+            body: messageBody,
+            data: {
+              userId: userId.toString(),
+              tenantId: tenantId.toString(),
+              amountDeducted: amount.toString(),
+            },
+          };
+          try {
+            const tickets = await expo.sendPushNotificationsAsync([expoMessage]);
+            console.log("Expo notification sent:", tickets);
+          } catch (expoError) {
+            console.error("Expo notification error:", expoError);
+          }
+        }
+      } else {
+        // FCM push notification
+        const fcmMessage = {
+          notification: {
+            title: messageTitle,
+            body: messageBody,
+          },
+          data: {
+            userId: userId.toString(),
+            tenantId: tenantId.toString(),
+            amountDeducted: amount.toString(),
+          },
+          token: pushToken,
+        };
+        try {
+          const fcmResponse = await admin.messaging().send(fcmMessage);
+          console.log("FCM notification sent:", fcmResponse);
+        } catch (fcmError) {
+          console.error("FCM notification error:", fcmError);
+        }
+      }
+    } else {
+      console.warn(`User ${user.name} does not have a push token.`);
+    }
+
+    // 10. Return success response
+    return res.status(200).json({
+      success: true,
+      message: "Meal delivered successfully. INR balance deducted and notification sent.",
+      remainingBalance: creditDoc.inrBalance,
+      deductedAmount: amount,
+      meals: mealsForNotification,
+      deliveryId: saved._id,
+      mealsRemoved: mealPref ? mealPref.length : 0,
+    });
+  } catch (error) {
+    console.error("Error in selfMark:", error);
+    return res.status(500).json({
+      success: false,
+      message: "An error occurred while processing the delivery.",
+      error: error.message,
+    });
+  }
+};
+
+
 
 const sendMealReminderNotification = async (req, res) => {
     try {
@@ -984,5 +1208,5 @@ const deleteMealPref = async (req, res) => {
     }
 };
 
-module.exports = { getAllMealPlansAddCustomer,deleteMealPref,sendMealReminderNotification,deductCreditsAndNotify,getAllUsersWithMealPref,mealPlan,mealPlanEdit,getAllMealPlans,deleteMealPlan,getOptOutReports,deleteOptOutById};
+module.exports = { selfMark,getAllMealPlansAddCustomer,deleteMealPref,sendMealReminderNotification,deductCreditsAndNotify,getAllUsersWithMealPref,mealPlan,mealPlanEdit,getAllMealPlans,deleteMealPlan,getOptOutReports,deleteOptOutById};
 

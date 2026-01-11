@@ -13,8 +13,12 @@ const DeliverySchema = new mongoose.Schema({
         required: true,
     },
     mealOrder:{
-        type: [String],
-    },
+     type: [{
+            mealName: { type: String, required: true },
+            createdAt: { type: Date },
+            _id: { type: mongoose.Schema.Types.ObjectId, required: true },
+        }]
+     },
     deliveryPerson: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',

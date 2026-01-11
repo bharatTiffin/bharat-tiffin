@@ -505,7 +505,6 @@ const sendNotificationToAdmin = async (tenantData, userDetails, mealPref) => {
 // }
 
 
-
 const createMealPref = async (req, res) => {
     try {
         console.log("createMealPref middleware invoked");
@@ -532,14 +531,24 @@ const createMealPref = async (req, res) => {
         const userIdObject = new mongoose.Types.ObjectId(userId);
         const tenantIdObject = new mongoose.Types.ObjectId(tenantId);
 
-        // Create or update the meal preferences for the user
+        // ✅ FIX: Handle both single string OR array correctly
+        const mealNames = Array.isArray(mealPref) ? mealPref : [mealPref];
+        const mealPrefObjects = mealNames.map(name => ({
+            mealName: name,  // Single string per object
+            createdAt: new Date()
+        }));
+
+        console.log("Transformed objects:", mealPrefObjects);
+
         const mealPrefData = await MealPref.findOneAndUpdate(
             { userId: userIdObject, tenantId: tenantIdObject },
-            { mealPref },
+            { 
+                $push: { 
+                    mealPref: { $each: mealPrefObjects }  // Push multiple objects
+                }
+            },
             { new: true, upsert: true, runValidators: true }
         );
-
-        // Connect to main DB and send notification to admin
         let mainConnection = null;
         try {
             const mainDbURI = `${process.env.BASE_MONGO_URI}superadmin-db`;
@@ -550,11 +559,9 @@ const createMealPref = async (req, res) => {
                 mainConnection.on("error", reject);
             });
             
-            // Create tenant model for main DB
             const tenantSchema = new mongoose.Schema({}, { strict: false });
             const TenantModel = mainConnection.model('tenants', tenantSchema);
             
-            // Find tenant details
             const tenantData = await TenantModel.findOne({ tenantId: tenantIdObject });
             
             if (tenantData && tenantData.fcmToken) {
@@ -573,9 +580,7 @@ const createMealPref = async (req, res) => {
             
         } catch (notificationError) {
             console.error("Error sending notification to admin:", notificationError);
-            // Don't fail the main operation if notification fails
         } finally {
-            // Always close the connection, even if there's an error
             if (mainConnection) {
                 await mainConnection.close();
                 console.log("Main DB connection closed");
@@ -584,18 +589,219 @@ const createMealPref = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: "Meal preferences updated successfully.",
+            message: "Meal order added successfully.",
             data: mealPrefData,
         });
     } catch (error) {
-        console.error("Error updating meal preferences:", error);
+        console.error("Error adding meal order:", error);
         return res.status(500).json({
             success: false,
-            message: "An error occurred while updating meal preferences. Please try again.",
+            message: "An error occurred while adding meal order. Please try again.",
         });
     }
 };
 
 
 
-module.exports = {deleteGuestUserByEmail,getUserData,updateAddress,updateUserLocation,getUserMealPlan,getRazorpayKey,createMealPref};
+// const createMealPref = async (req, res) => {
+//     try {
+//         console.log("createMealPref middleware invoked");
+//         const { MealPref } = req.models;
+//         const userId = req.user.id;
+//         const tenantId = req.tenantId;
+//         const { mealPref } = req.body;
+//         console.log("User ID:", userId, "| Tenant ID:", tenantId, "| Meal Preferences:", mealPref);
+
+        // if (!userId || !tenantId || !mealPref) {
+        //     return res.status(400).json({
+        //         success: false,
+        //         message: "User ID, Tenant ID, and meal preferences are required.",
+        //     });
+        // }
+
+//         if (!mongoose.Types.ObjectId.isValid(userId) || !mongoose.Types.ObjectId.isValid(tenantId)) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: "Invalid User ID or Tenant ID.",
+//             });
+//         }
+
+//         const userIdObject = new mongoose.Types.ObjectId(userId);
+//         const tenantIdObject = new mongoose.Types.ObjectId(tenantId);
+
+//         // Create or update the meal preferences for the user
+//         const mealPrefData = await MealPref.findOneAndUpdate(
+//             { userId: userIdObject, tenantId: tenantIdObject },
+//             { mealPref },
+//             { new: true, upsert: true, runValidators: true }
+//         );
+
+//         // Connect to main DB and send notification to admin
+//         let mainConnection = null;
+//         try {
+//             const mainDbURI = `${process.env.BASE_MONGO_URI}superadmin-db`;
+//             mainConnection = mongoose.createConnection(mainDbURI);
+            
+//             await new Promise((resolve, reject) => {
+//                 mainConnection.once("open", resolve);
+//                 mainConnection.on("error", reject);
+//             });
+            
+//             // Create tenant model for main DB
+//             const tenantSchema = new mongoose.Schema({}, { strict: false });
+//             const TenantModel = mainConnection.model('tenants', tenantSchema);
+            
+//             // Find tenant details
+//             const tenantData = await TenantModel.findOne({ tenantId: tenantIdObject });
+            
+//             if (tenantData && tenantData.fcmToken) {
+//                 console.log("Sending notification to tenant:", tenantData.tenantName);
+                
+//                 const userDetails = {
+//                     userId: userIdObject,
+//                     name: req.user.name || req.user.username || 'User'
+//                 };
+                
+//                 // Send notification to admin
+//                 await sendNotificationToAdmin(tenantData, userDetails, mealPref);
+//             } else {
+//                 console.warn("Tenant not found or no FCM token available for tenantId:", tenantId);
+//             }
+            
+//         } catch (notificationError) {
+//             console.error("Error sending notification to admin:", notificationError);
+//             // Don't fail the main operation if notification fails
+//         } finally {
+//             // Always close the connection, even if there's an error
+//             if (mainConnection) {
+//                 await mainConnection.close();
+//                 console.log("Main DB connection closed");
+//             }
+//         }
+
+//         return res.status(200).json({
+//             success: true,
+//             message: "Meal preferences updated successfully.",
+//             data: mealPrefData,
+//         });
+//     } catch (error) {
+//         console.error("Error updating meal preferences:", error);
+//         return res.status(500).json({
+//             success: false,
+//             message: "An error occurred while updating meal preferences. Please try again.",
+//         });
+//     }
+// };
+
+
+
+const getMealPref = async (req, res) => {
+    try {
+        const { MealPref } = req.models;
+        const userId = req.user.id;
+        const tenantId = req.tenantId;
+        console.log("getMealPref invoked | User:", userId, "| Tenant:", tenantId);
+        // ... (validation checks) ...
+
+        const userIdObject = new mongoose.Types.ObjectId(userId);
+        const tenantIdObject = new mongoose.Types.ObjectId(tenantId);
+
+        // *** Use findOne() to get the single document ***
+        const mealPrefData = await MealPref.findOne({
+            userId: userIdObject,
+            tenantId: tenantIdObject,
+        }).select("mealPref -_id"); // only return the mealPref array field
+
+        if (!mealPrefData) {
+            return res.status(200).json({
+                success: true,
+                message: "No meal preferences found.",
+                data: [], // Return an empty array if no document is found
+            });
+        }
+        console.log("] meal preferences fetched:", mealPrefData.mealPref);
+
+        // *** Return the mealPref array itself (which contains the objects with _id, mealName, createdAt) ***
+        return res.status(200).json({
+            success: true,
+            message: "Meal preferences fetched successfully.",
+            data: mealPrefData.mealPref, 
+        });
+
+    } catch (error) {
+        console.error("Error fetching meal preferences:", error);
+        return res.status(500).json({
+            success: false,
+            message: "An error occurred while fetching meal preferences.",
+        });
+    }
+};
+
+
+// New function for meal preference deletion
+const deleteMealPref = async (req, res) => {
+    try {
+        const { MealPref } = req.models;
+        const userId = req.user.id;
+        const tenantId = req.tenantId;
+        console.log("deleteMealPref invoked | User:", userId, "| Tenant:", tenantId);
+
+        // 1. Get the _id of the item to delete from the request body
+        // The user is sending the full object, but we only need the nested _id.
+        // We will assume the client sends { mealId: "6961e4c140e998e2639bea15" }
+        const { mealId } = req.params; 
+        console.log("Request body:", req.params);
+        console.log("Meal ID to delete:", mealId);
+
+        if (!mealId) {
+            return res.status(400).json({ 
+                success: false, 
+                message: "Missing mealId for deletion." 
+            });
+        }
+
+        const userIdObject = new mongoose.Types.ObjectId(userId);
+        const tenantIdObject = new mongoose.Types.ObjectId(tenantId);
+
+        // 2. Use $pull to remove the item from the mealPref array
+        const updateResult = await MealPref.updateOne(
+            { // Filter: Find the user's document
+                userId: userIdObject,
+                tenantId: tenantIdObject,
+            },
+            { // Update: Use $pull to remove the element from the mealPref array
+                $pull: {
+                    mealPref: {
+                        _id: mealId // Match the nested document by its _id
+                    }
+                }
+            }
+        );
+        console.log("Update result from deletion:", updateResult);
+
+        if (updateResult.modifiedCount === 0) {
+            // This might mean the document was not found, or the mealId wasn't in the array
+            return res.status(404).json({
+                success: false,
+                message: "Meal preference not found or already deleted."
+            });
+        }
+
+        console.log("Meal preference deleted successfully:", mealId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Meal preference deleted successfully."
+        });
+
+    } catch (error) {
+        console.error("Error deleting meal preference:", error);
+        return res.status(500).json({
+            success: false,
+            message: "An error occurred while deleting meal preference."
+        });
+    }
+};
+
+
+module.exports = {deleteMealPref,getMealPref,deleteGuestUserByEmail,getUserData,updateAddress,updateUserLocation,getUserMealPlan,getRazorpayKey,createMealPref};
