@@ -13,6 +13,10 @@ const TenantSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    referralCode: {
+      type: String,
+      default: null,
+    },
     stateName: {
       type: String,
       required: true,

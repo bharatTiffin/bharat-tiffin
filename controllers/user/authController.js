@@ -9,6 +9,7 @@ const mongoose = require('mongoose');
 
 
 const GuestUser = require("../../models/superAdmin/GuestUsers"); // Import the GuestUser Mongoose model
+const Tenant = require("../../models/superAdmin/Tenants");
 
 exports.signup = async (req, res) => {
     console.log("User SignUp: ", req.body);
@@ -24,7 +25,8 @@ exports.signup = async (req, res) => {
             address,
             mealPreferences,
             fcmToken,
-            adminGeneratedId
+            adminGeneratedId,
+            referralCode: referralCodeInput
         } = req.body;
 
         if (!email || !password || !confirmPassword || !role) {
@@ -50,6 +52,24 @@ exports.signup = async (req, res) => {
             });
         }
 
+        // If referral code provided, resolve tenant (optional; no error if invalid)
+        let referralTenantId = null;
+        let referralState = null;
+        let referralCodeToSave = null;
+        if (referralCodeInput && typeof referralCodeInput === "string") {
+            const code = referralCodeInput.trim();
+            if (code.length > 0) {
+                const tenant = await Tenant.findOne({
+                    referralCode: { $regex: new RegExp(`^${code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+                });
+                if (tenant) {
+                    referralTenantId = tenant.tenantId;
+                    referralState = tenant.stateName;
+                    referralCodeToSave = tenant.referralCode || code;
+                }
+            }
+        }
+
         // Hash the password
         const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -63,7 +83,10 @@ exports.signup = async (req, res) => {
             fcmToken,
             contact: role !== "admin" ? contact || null : undefined,
             mealPreferences: role !== "admin" ? mealPreferences || null : undefined,
-            adminGeneratedId
+            adminGeneratedId,
+            referralCode: referralCodeToSave,
+            referralTenantId,
+            referralState
         });
 
         // Save the user to the database
@@ -111,9 +134,19 @@ exports.login = async (req, res) => {
 
         console.log(`👤 Guest user detected: ${email}`);
 
-        // 🔹 Step 2: Generate JWT Token
+        // 🔹 Step 2: Generate JWT Token (include referral fields for Explore / Meal Plans filtering)
         const guestToken = jwt.sign(
-            { name:guestUser.name ,email, id: guestUser.userId, guestUserId:guestUser._id, role: guestUser.role, tenantId: guestUser.tenantId || null },
+            {
+                name: guestUser.name,
+                email,
+                id: guestUser.userId,
+                guestUserId: guestUser._id,
+                role: guestUser.role,
+                tenantId: guestUser.tenantId || null,
+                referralTenantId: guestUser.referralTenantId || null,
+                referralState: guestUser.referralState || null,
+                referralCode: guestUser.referralCode || null
+            },
             process.env.JWT_SECRET,
             // { expiresIn: "12h" }
         );
@@ -143,10 +176,16 @@ exports.login = async (req, res) => {
                 console.log("✅ FCM Token updated successfully.");
             }
         }
+        const userObj = guestUser.toObject ? guestUser.toObject() : { ...guestUser };
         return res.status(200).json({
             success: true,
             token: guestToken,
-            user: guestUser,
+            user: {
+                ...userObj,
+                referralTenantId: guestUser.referralTenantId || null,
+                referralState: guestUser.referralState || null,
+                referralCode: guestUser.referralCode || null
+            },
             message: "Guest login successful.",
         });
 

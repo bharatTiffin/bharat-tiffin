@@ -44,6 +44,12 @@ const CreditSchema = new mongoose.Schema({
         mealType: { type: String }, // e.g., "Normal", "Egg"
         remaining: { type: Number} // e.g., 24, 2
     }],
+    // ✅ NEW: Loyalty Points System
+    loyaltyPoints: {
+        type: Number,
+        default: 0,
+        min: 0,
+    },
     mealPlanValidity: {  // Only populate if meal plan exists
         type: Number,
         default: null,
@@ -52,6 +58,11 @@ const CreditSchema = new mongoose.Schema({
         type: Date,
         default: null,
     },
+    // Tiffin System (INR_ONLY): meal types user selected + price per meal (e.g. Breakfast: 70, Lunch: 80) — so admin knows what to prepare
+    selectedTiffinItems: [{
+        mealType: { type: String },
+        price: { type: Number }
+    }],
 }, {
     timestamps: true, // Automatically adds createdAt and updatedAt fields
 });

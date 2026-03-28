@@ -58,6 +58,7 @@ const mealPlan = async (req, res) => {
       validity: Number(validity),
       planType,
       paymentMode: req.body.paymentMode || 'CREDITS_ONLY',
+      allowCustomValidity: req.body.allowCustomValidity || false,
     };
 
     // // For Tiffin System
@@ -81,16 +82,37 @@ const mealPlan = async (req, res) => {
     // }
     if (type === 'Tiffin System') {
       const paymentMode = req.body.paymentMode || 'CREDITS_ONLY';
-    
+
       if (paymentMode === 'CREDITS_ONLY') {
         if (!credits) {
           return res.status(400).json({ message: "Credits are required for CREDITS_ONLY mode" });
         }
         mealPlanData.credits = Number(credits);
-      } 
-      // For INR_ONLY, price field is already being used (no additional validation needed)
-      
+      }
       mealPlanData.paymentMode = paymentMode;
+
+      // Tiffin System Allowances: mealType + price (e.g. Breakfast: 70, Lunch: 80)
+      const tiffinAllowances = req.body.tiffinAllowances;
+      if (!tiffinAllowances || !Array.isArray(tiffinAllowances) || tiffinAllowances.length === 0) {
+        return res.status(400).json({
+          message: "At least one meal type with price is required for Tiffin System plan (tiffinAllowances)."
+        });
+      }
+      const processedTiffinAllowances = [];
+      for (const item of tiffinAllowances) {
+        if (!item.mealType || item.mealType.toString().trim() === '') {
+          return res.status(400).json({ message: "Each Tiffin allowance must have a meal type name." });
+        }
+        const price = Number(item.price);
+        if (isNaN(price) || price < 0) {
+          return res.status(400).json({ message: `Invalid price for meal type '${item.mealType}'. Must be a number >= 0.` });
+        }
+        processedTiffinAllowances.push({
+          mealType: item.mealType.trim(),
+          price: price
+        });
+      }
+      mealPlanData.tiffinAllowances = processedTiffinAllowances;
     }
     // Conditionally add 'credits' or 'allowances' based on the plan type
     else if (type === 'Dine In') {
@@ -125,6 +147,23 @@ const mealPlan = async (req, res) => {
       }
       
       mealPlanData.allowances = processedAllowances;
+
+      // ✅ NEW: Handle Loyalty Points System for Dine In
+      mealPlanData.enablePointsSystem = req.body.enablePointsSystem !== undefined ? req.body.enablePointsSystem : true; // Default ON
+      
+      if (mealPlanData.enablePointsSystem && req.body.allowancePoints && Array.isArray(req.body.allowancePoints)) {
+        const processedPoints = [];
+        for (const pointEntry of req.body.allowancePoints) {
+          if (pointEntry.mealType) {
+            const points = Number(pointEntry.points) || 0;
+            processedPoints.push({
+              mealType: pointEntry.mealType.trim(),
+              points: points
+            });
+          }
+        }
+        mealPlanData.allowancePoints = processedPoints;
+      }
     } else {
       // Validate 'credits' for all other plan types
       if (credits === undefined || credits === null || credits === '') {
@@ -166,7 +205,7 @@ const mealPlanEdit = async (req, res) => {
     const { tenantId } = req.user;
     const stateName = req.header("stateName");
     const { id } = req.params;
-    const { name, type, description, credits, price, validity, planType, allowances } = req.body;
+    const { name, type, description, credits, price, validity, planType, allowances, tiffinAllowances, paymentMode } = req.body;
     
     console.log("Request body received:", req.body);
     console.log("Editing meal plan with ID:", id);
@@ -205,7 +244,8 @@ const mealPlanEdit = async (req, res) => {
             description,
             validity,
             planType,
-            price: price || 0
+            price: price || 0,
+            allowCustomValidity: req.body.allowCustomValidity || false,
         };
 
         // Add type-specific fields
@@ -213,15 +253,54 @@ const mealPlanEdit = async (req, res) => {
             if (allowances && allowances.length > 0) {
                 updateData.allowances = allowances;
             }
-            // Remove credits field for Dine In
-            updateData.$unset = { credits: 1 };
-        } else {
-            // For Tiffin System and Custom Plan
+            
+            // ✅ NEW: Handle Loyalty Points System for Dine In
+            if (req.body.enablePointsSystem !== undefined) {
+                updateData.enablePointsSystem = req.body.enablePointsSystem;
+            }
+            
+            if (req.body.enablePointsSystem && req.body.allowancePoints && Array.isArray(req.body.allowancePoints)) {
+                const processedPoints = [];
+                for (const pointEntry of req.body.allowancePoints) {
+                  if (pointEntry.mealType) {
+                    const points = Number(pointEntry.points) || 0;
+                    processedPoints.push({
+                      mealType: pointEntry.mealType.trim(),
+                      points: points
+                    });
+                  }
+                }
+                updateData.allowancePoints = processedPoints;
+            } else {
+                updateData.allowancePoints = [];
+            }
+            
+            updateData.$unset = { credits: 1, tiffinAllowances: 1 };
+        } else if (type === 'Tiffin System') {
+            if (paymentMode) updateData.paymentMode = paymentMode;
             if (credits !== undefined) {
                 updateData.credits = credits;
             }
-            // Remove allowances field for non-Dine In types
+            if (tiffinAllowances && Array.isArray(tiffinAllowances) && tiffinAllowances.length > 0) {
+                const processed = [];
+                for (const item of tiffinAllowances) {
+                    if (!item.mealType || item.mealType.toString().trim() === '') continue;
+                    const p = Number(item.price);
+                    if (!isNaN(p) && p >= 0) {
+                        processed.push({ mealType: item.mealType.trim(), price: p });
+                    }
+                }
+                if (processed.length > 0) {
+                    updateData.tiffinAllowances = processed;
+                }
+            }
             updateData.$unset = { allowances: 1 };
+        } else {
+            // Custom Plan
+            if (credits !== undefined) {
+                updateData.credits = credits;
+            }
+            updateData.$unset = { allowances: 1, tiffinAllowances: 1 };
         }
 
         console.log("Update data being sent:", updateData);
@@ -258,14 +337,12 @@ const getAllMealPlans = async (req, res) => {
   try {
     const { tenantId } = req.user; 
     const MealPlan = req.dbConnection.model("MealPlan", mealPlanSchema);
-    // const mealPlans = await MealPlan.find({ tenantId });
     const mealPlans = await MealPlan.find({ 
       tenantId,
-    //   type: { $ne: "Dine In" } // $ne means "not equal"
     });
 
     if (!mealPlans || mealPlans.length === 0) {
-      return res.status(404).json({ success: false, message: 'No meal plans found' });
+      return res.status(200).json({ success: true, data: [] });
     }
     res.status(200).json({ success: true, data: mealPlans });
   } catch (error) {
@@ -278,14 +355,13 @@ const getAllMealPlansAddCustomer = async (req, res) => {
   try {
     const { tenantId } = req.user; 
     const MealPlan = req.dbConnection.model("MealPlan", mealPlanSchema);
-    // const mealPlans = await MealPlan.find({ tenantId });
     const mealPlans = await MealPlan.find({ 
       tenantId,
-      type: { $ne: "Dine In" } // $ne means "not equal"
+      type: { $ne: "Dine In" }
     });
 
     if (!mealPlans || mealPlans.length === 0) {
-      return res.status(404).json({ success: false, message: 'No meal plans found' });
+      return res.status(200).json({ success: true, data: [] });
     }
     res.status(200).json({ success: true, data: mealPlans });
   } catch (error) {
@@ -297,37 +373,184 @@ const getAllMealPlansAddCustomer = async (req, res) => {
 //testing left
 const deleteMealPlan = async (req, res) => {
   try {
-    const { tenantId } = req.user; 
-    
-    // const cacheKey2 = `mealPlan:${tenantId}`;
-    // await redisClient.del(cacheKey2);
-    // console.log("Deleting the cache of this mealPlantenant: ",tenantId)
+    const { tenantId } = req.user;
+    const { id } = req.params;
+    const { force } = req.query; // Check for force delete flag
+    console.log("Delete meal plan requested - id:", id, "tenantId:", tenantId, "force:", force);
 
-    const { id } = req.params; // Extract the meal plan ID from request params
-    console.log("id:",id);
-    const MealPlan = req.dbConnection.model("MealPlan", require("../../models/stateSpecific/MealPlan").schema);
-    const deletedMealPlan = await MealPlan.findOneAndDelete({ _id: id, tenantId });
-    // Find and delete the meal plan
-    // const deletedMealPlan = await MealPlan.findByIdAndDelete(id);
+    const MealPlan = req.dbConnection.model("MealPlan", require("../../models/stateSpecific/MealPlan"));
+    const Credit = req.dbConnection.model("Credit", require("../../models/stateSpecific/Credit"));
+    const User = req.dbConnection.model("User", require("../../models/stateSpecific/User"));
 
-    if (!deletedMealPlan) {
+    // First, check if meal plan exists
+    const mealPlan = await MealPlan.findOne({ _id: id, tenantId });
+    if (!mealPlan) {
       return res.status(404).json({
         success: false,
         message: 'Meal Plan not found',
       });
     }
 
-    // If deletion is successful
+    // Check for active users with this meal plan
+    // Active user = has this meal plan AND (has available credits > 0 OR has inrBalance > 0 OR has non-expired plan)
+    const now = new Date();
+
+    const activeUsers = await Credit.find({
+      tenantId,
+      mealPlan: id,
+      $or: [
+        { availableCredits: { $gt: 0 } },
+        { inrBalance: { $gt: 0 } },
+        { mealPlanExpiryDate: { $gte: now } }
+      ]
+    }).populate('user', 'name email contact');
+
+    // If there are active users, check if force delete is enabled
+    if (activeUsers && activeUsers.length > 0 && force !== 'true') {
+      const userDetails = activeUsers.map(credit => ({
+        name: credit.user?.name || 'Unknown',
+        email: credit.user?.email || 'N/A',
+        contact: credit.user?.contact || 'N/A',
+        availableCredits: credit.availableCredits,
+        inrBalance: credit.inrBalance,
+        expiryDate: credit.mealPlanExpiryDate
+      }));
+
+      return res.status(400).json({
+        success: false,
+        message: `Cannot delete this meal plan. ${activeUsers.length} active user(s) currently have this plan. Users must have zero balance/expired plan before deletion.`,
+        activeUsersCount: activeUsers.length,
+        activeUsers: userDetails,
+        canDelete: false
+      });
+    }
+
+    // No active users OR force delete is enabled - proceed with deletion
+    // If force delete, also clean up the orphaned credit records
+    if (force === 'true' && activeUsers && activeUsers.length > 0) {
+      console.log(`Force delete: Removing ${activeUsers.length} orphaned credit records for deleted meal plan ${id}`);
+      
+      // Delete all credit records associated with this meal plan
+      await Credit.deleteMany({
+        tenantId,
+        mealPlan: id
+      });
+      
+      console.log(`Force delete: Orphaned credit records cleaned up for meal plan ${id}`);
+    }
+
+    const deletedMealPlan = await MealPlan.findOneAndDelete({ _id: id, tenantId });
+
     res.status(200).json({
       success: true,
-      message: 'Meal Plan deleted successfully',
+      message: force === 'true' ? 'Meal Plan force deleted successfully' : 'Meal Plan deleted successfully',
+      canDelete: true
     });
   } catch (error) {
     console.error('Error deleting meal plan:', error);
-
     res.status(500).json({
       success: false,
       message: 'Server error while deleting meal plan',
+      error: error.message,
+    });
+  }
+};
+
+// Get delete status - checks if meal plan can be deleted without actually deleting
+const getMealPlanDeleteStatus = async (req, res) => {
+  try {
+    const { tenantId } = req.user;
+    const { id } = req.params;
+    console.log("Get delete status for meal plan - id:", id);
+
+    const MealPlan = req.dbConnection.model("MealPlan", require("../../models/stateSpecific/MealPlan"));
+    const Credit = req.dbConnection.model("Credit", require("../../models/stateSpecific/Credit"));
+
+    // Check if meal plan exists
+    const mealPlan = await MealPlan.findOne({ _id: id, tenantId });
+    if (!mealPlan) {
+      return res.status(404).json({
+        success: false,
+        message: 'Meal Plan not found',
+      });
+    }
+
+    // Check for active users with this meal plan
+    const now = new Date();
+    const activeUsers = await Credit.find({
+      tenantId,
+      mealPlan: id,
+      $or: [
+        { availableCredits: { $gt: 0 } },
+        { inrBalance: { $gt: 0 } },
+        { mealPlanExpiryDate: { $gte: now } }
+      ]
+    }).populate('user', 'name email contact');
+
+    const userDetails = activeUsers.map(credit => ({
+      name: credit.user?.name || 'Unknown',
+      email: credit.user?.email || 'N/A',
+      contact: credit.user?.contact || 'N/A',
+      availableCredits: credit.availableCredits,
+      inrBalance: credit.inrBalance,
+      expiryDate: credit.mealPlanExpiryDate
+    }));
+
+    res.status(200).json({
+      success: true,
+      canDelete: activeUsers.length === 0,
+      activeUsersCount: activeUsers.length,
+      activeUsers: userDetails,
+      message: activeUsers.length === 0
+        ? 'This meal plan can be safely deleted.'
+        : `Cannot delete: ${activeUsers.length} active user(s) have this plan.`
+    });
+  } catch (error) {
+    console.error('Error checking delete status:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error while checking delete status',
+      error: error.message,
+    });
+  }
+};
+
+// Toggle meal plan active status
+const toggleMealPlanStatus = async (req, res) => {
+  try {
+    const { tenantId } = req.user;
+    const { id } = req.params;
+    const { isActive } = req.body;
+
+    console.log("Toggle meal plan status - id:", id, "isActive:", isActive);
+
+    const MealPlan = req.dbConnection.model("MealPlan", require("../../models/stateSpecific/MealPlan"));
+
+    const mealPlan = await MealPlan.findOne({ _id: id, tenantId });
+    if (!mealPlan) {
+      return res.status(404).json({
+        success: false,
+        message: 'Meal Plan not found',
+      });
+    }
+
+    mealPlan.isActive = isActive;
+    await mealPlan.save();
+
+    res.status(200).json({
+      success: true,
+      message: `Meal Plan ${isActive ? 'enabled' : 'disabled'} successfully`,
+      mealPlan: {
+        _id: mealPlan._id,
+        name: mealPlan.name,
+        isActive: mealPlan.isActive
+      }
+    });
+  } catch (error) {
+    console.error('Error toggling meal plan status:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error while updating meal plan status',
       error: error.message,
     });
   }
@@ -354,7 +577,7 @@ const getOptOutReports = async (req, res) => {
           .sort({ date: -1 });  // Sort by most recent opt-outs
 
       if (optOuts.length === 0) {
-          return res.status(404).json({ message: 'No opt-outs found' });
+          return res.status(200).json([]);
       }
 
       // Store data in Redis for future requests (cache for 10 minutes)
@@ -1208,5 +1431,316 @@ const deleteMealPref = async (req, res) => {
     }
 };
 
-module.exports = { selfMark,getAllMealPlansAddCustomer,deleteMealPref,sendMealReminderNotification,deductCreditsAndNotify,getAllUsersWithMealPref,mealPlan,mealPlanEdit,getAllMealPlans,deleteMealPlan,getOptOutReports,deleteOptOutById};
+// ---------- Tiffin Bulk Batch Processing (Daily Dispatch) ----------
+// Dynamically fetch meal types from tiffinAllowances instead of hardcoding
+
+/**
+ * GET daily dispatch summary for Tiffin System only.
+ * Returns counts and user list per meal type (excluding opt-outs), and whether each batch is already processed.
+ */
+const getDailyDispatchSummary = async (req, res) => {
+  try {
+    const { User, Credit, MealPlan, MealOptOut, TiffinBatchProcessed } = req.models;
+    const tenantId = req.user.tenantId;
+    const date = (req.query.date || new Date().toISOString().split('T')[0]).toString();
+
+    if (!tenantId) {
+      return res.status(400).json({ success: false, message: 'Tenant ID is required.' });
+    }
+
+    const tenantIdObj = new mongoose.Types.ObjectId(tenantId);
+
+    // Opt-outs for this date: map customerId -> Set of mealTypes they opted out of
+    const optOuts = await MealOptOut.find({ tenantId: tenantIdObj, date });
+    const optOutByUser = new Map(); // userId -> Set(mealType)
+    for (const o of optOuts) {
+      const uid = o.customer.toString();
+      const types = (o.mealTypes || []).map((t) => String(t).trim().toLowerCase());
+      if (!optOutByUser.has(uid)) optOutByUser.set(uid, new Set());
+      types.forEach((t) => optOutByUser.get(uid).add(t));
+    }
+
+    // Credits with Tiffin System plan + user + plan populated
+    const credits = await Credit.find({ tenantId: tenantIdObj })
+      .populate('user', 'name contact')
+      .populate('mealPlan');
+    const tiffinCredits = credits.filter(
+      (c) => c.mealPlan && c.mealPlan.type === 'Tiffin System' && c.user
+    );
+
+    // 🔥 DYNAMICALLY FETCH MEAL TYPES from all Tiffin System plan tiffinAllowances
+    const mealTypesSet = new Set();
+    for (const cred of tiffinCredits) {
+      if (cred.mealPlan && cred.mealPlan.tiffinAllowances && Array.isArray(cred.mealPlan.tiffinAllowances)) {
+        cred.mealPlan.tiffinAllowances.forEach((allowance) => {
+          if (allowance.mealType) {
+            mealTypesSet.add(allowance.mealType.trim());
+          }
+        });
+      }
+    }
+    // Also check for any selectedTiffinItems to capture meal types that users have selected
+    for (const cred of tiffinCredits) {
+      if (cred.selectedTiffinItems && Array.isArray(cred.selectedTiffinItems)) {
+        cred.selectedTiffinItems.forEach((item) => {
+          if (item.mealType) {
+            mealTypesSet.add(item.mealType.trim());
+          }
+        });
+      }
+    }
+    const MEAL_TYPES = Array.from(mealTypesSet);
+
+    const buildMealList = (mealType) => {
+      const users = [];
+      const mealTypeLower = mealType.toLowerCase();
+      for (const cred of tiffinCredits) {
+        const userId = cred.user._id.toString();
+        const userOptOutMeals = optOutByUser.get(userId);
+        if (userOptOutMeals && userOptOutMeals.has(mealTypeLower)) continue;
+        const item = (cred.selectedTiffinItems || []).find(
+          (i) => i.mealType && i.mealType.trim().toLowerCase() === mealType.toLowerCase()
+        );
+        if (!item) continue;
+        const price = Number(item.price) || 0;
+        const inrBalance = Number(cred.inrBalance) || 0;
+        users.push({
+          userId,
+          name: cred.user.name || '',
+          contact: cred.user.contact || '',
+          price,
+          insufficientBalance: inrBalance < price,
+        });
+      }
+      return users;
+    };
+
+    const processed = await TiffinBatchProcessed.find({
+      tenantId: tenantIdObj,
+      date,
+    });
+
+    const processedSet = new Set(processed.map((p) => p.mealType));
+
+    // 🔥 Build summary dynamically for all meal types
+    const summary = {};
+    for (const mealType of MEAL_TYPES) {
+      const mealUsers = buildMealList(mealType);
+      summary[mealType] = {
+        count: mealUsers.length,
+        processed: processedSet.has(mealType),
+        users: mealUsers,
+      };
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        date,
+        summary,
+      },
+    });
+  } catch (error) {
+    console.error('Error in getDailyDispatchSummary:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'An error occurred while fetching daily dispatch summary.',
+    });
+  }
+};
+
+/**
+ * POST process bulk delivery for one meal type.
+ * Deducts INR for all included Tiffin users (minus excludeUserIds), creates transaction log, marks batch processed.
+ */
+const processBulkDelivery = async (req, res) => {
+  try {
+    const { Credit, User, TiffinBatchProcessed, Transaction } = req.models;
+    const tenantId = req.user.tenantId;
+    const { mealType, date: bodyDate, excludeUserIds = [] } = req.body;
+
+    if (!mealType || typeof mealType !== 'string' || mealType.trim() === '') {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid mealType is required.',
+      });
+    }
+
+    const date = (bodyDate || new Date().toISOString().split('T')[0]).toString();
+    const tenantIdObj = new mongoose.Types.ObjectId(tenantId);
+    const excludeSet = new Set(Array.isArray(excludeUserIds) ? excludeUserIds : []);
+
+    const { MealOptOut, MealPlan } = req.models;
+    const optOuts = await MealOptOut.find({ tenantId: tenantIdObj, date });
+    const optOutByUser = new Map();
+    for (const o of optOuts) {
+      const uid = o.customer.toString();
+      const types = (o.mealTypes || []).map((t) => String(t).trim().toLowerCase());
+      if (!optOutByUser.has(uid)) optOutByUser.set(uid, new Set());
+      types.forEach((t) => optOutByUser.get(uid).add(t));
+    }
+
+    const existing = await TiffinBatchProcessed.findOne({
+      tenantId: tenantIdObj,
+      date,
+      mealType,
+    });
+    if (existing) {
+      return res.status(400).json({
+        success: false,
+        message: `${mealType} for ${date} is already processed. No double deduction.`,
+      });
+    }
+
+    const credits = await Credit.find({ tenantId: tenantIdObj })
+      .populate('user', 'name fcmToken')
+      .populate('mealPlan');
+    const tiffinCredits = credits.filter(
+      (c) => c.mealPlan && c.mealPlan.type === 'Tiffin System' && c.user
+    );
+
+    let processedCount = 0;
+    let skippedInsufficient = 0;
+    let totalDeducted = 0;
+
+    const mealTypeLower = mealType.toLowerCase();
+    for (const cred of tiffinCredits) {
+      const userId = cred.user._id.toString();
+      if (excludeSet.has(userId)) continue;
+      const userOptOutMeals = optOutByUser.get(userId);
+      if (userOptOutMeals && userOptOutMeals.has(mealTypeLower)) continue;
+
+      const item = (cred.selectedTiffinItems || []).find(
+        (i) => i.mealType && i.mealType.trim().toLowerCase() === mealTypeLower
+      );
+      if (!item) continue;
+
+      const price = Number(item.price) || 0;
+      const inrBalance = Number(cred.inrBalance) || 0;
+
+      if (inrBalance < price) {
+        skippedInsufficient += 1;
+        continue;
+      }
+
+      cred.inrBalance = inrBalance - price;
+      await cred.save();
+
+      if (Transaction) {
+        await Transaction.create({
+          tenantId: tenantIdObj,
+          user: cred.user._id,
+          amount: price,
+          type: 'deduction',
+          description: `Tiffin - ${mealType} (bulk ${date})`,
+          mealType,
+          mealDate: date,
+        });
+      }
+
+      totalDeducted += price;
+      processedCount += 1;
+
+      const pushToken = cred.user.fcmToken;
+      const messageTitle = "Thank you for today's meal!";
+      const messageBody = `₹${price} deducted for ${mealType}. Remaining balance: ₹${cred.inrBalance}`;
+      if (pushToken) {
+        try {
+          if (pushToken.startsWith('ExponentPushToken')) {
+            if (Expo.isExpoPushToken(pushToken)) {
+              await expo.sendPushNotificationsAsync([{
+                to: pushToken,
+                sound: 'default',
+                title: messageTitle,
+                body: messageBody,
+                data: { userId, tenantId, amountDeducted: price, mealType },
+              }]);
+            }
+          } else {
+            await admin.messaging().send({
+              token: pushToken,
+              notification: { title: messageTitle, body: messageBody },
+              data: { userId, tenantId: tenantId.toString(), amountDeducted: price.toString(), mealType },
+            });
+          }
+        } catch (notifErr) {
+          console.warn('Push notification failed for user', userId, notifErr.message);
+        }
+      }
+    }
+
+    await TiffinBatchProcessed.create({
+      tenantId: tenantIdObj,
+      date,
+      mealType,
+      userCount: processedCount,
+      totalAmountDeducted: totalDeducted,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `${mealType} bulk delivery processed.`,
+      data: {
+        date,
+        mealType,
+        processedCount,
+        skippedInsufficient,
+        totalAmountDeducted: totalDeducted,
+      },
+    });
+  } catch (error) {
+    console.error('Error in processBulkDelivery:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'An error occurred while processing bulk delivery.',
+    });
+  }
+};
+
+/**
+ * GET deduction history for admin (who was deducted what, for which date).
+ * Query: date (optional, YYYY-MM-DD). Returns list of deductions with user name.
+ */
+const getDeductionHistory = async (req, res) => {
+  try {
+    const { Transaction, User } = req.models;
+    const tenantId = req.user.tenantId;
+    const date = (req.query.date || '').toString();
+
+    if (!tenantId) {
+      return res.status(400).json({ success: false, message: 'Tenant ID is required.' });
+    }
+
+    const tenantIdObj = new mongoose.Types.ObjectId(tenantId);
+    const filter = { tenantId: tenantIdObj, type: 'deduction' };
+    if (date) filter.mealDate = date;
+
+    const list = await Transaction.find(filter)
+      .populate('user', 'name contact')
+      .sort({ date: -1 })
+      .limit(200)
+      .lean();
+
+    const data = list.map((t) => ({
+      _id: t._id,
+      user: t.user ? { name: t.user.name, contact: t.user.contact } : null,
+      userId: t.user?._id,
+      amount: t.amount,
+      mealType: t.mealType || '',
+      mealDate: t.mealDate || '',
+      date: t.date,
+      description: t.description,
+    }));
+
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    console.error('Error in getDeductionHistory:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'An error occurred while fetching deduction history.',
+    });
+  }
+};
+
+module.exports = { selfMark,getAllMealPlansAddCustomer,deleteMealPref,sendMealReminderNotification,deductCreditsAndNotify,getAllUsersWithMealPref,mealPlan,mealPlanEdit,getAllMealPlans,deleteMealPlan,getMealPlanDeleteStatus,toggleMealPlanStatus,getOptOutReports,deleteOptOutById, getDailyDispatchSummary, processBulkDelivery, getDeductionHistory };
 

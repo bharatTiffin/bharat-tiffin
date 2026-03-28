@@ -18,9 +18,13 @@ const TransactionSchema = new mongoose.Schema({
     },
     type: {
         type: String,
-        enum: ['purchase', 'recharge'],
+        enum: ['purchase', 'recharge', 'deduction'],
         required: true,
     },
+    description: { type: String }, // e.g. "Tiffin - Breakfast (bulk)"
+    // For tiffin deductions: which meal and which date
+    mealType: { type: String },
+    mealDate: { type: String }, // YYYY-MM-DD
     date: {
         type: Date,
         default: Date.now,

@@ -6,16 +6,16 @@ const router = express.Router();
 // router.post("/initiatePayment", initiatePayment);
 
 
-const { createOrder, verifyPayment,getUserPayments,createOrderByAdmin,verifyPaymentByAdmin } = require("../../controllers/user/paymentController");
+const { createOrder, verifyPayment, getUserPayments, createOrderByAdmin, verifyPaymentByAdmin, getCheckoutDetails } = require("../../controllers/user/paymentController");
 const { auth } = require("../../middlewares/auth")
 const { verifyAdmin } = require("../../middlewares/adminAuth")
 const { tenantMiddleware } = require("../../middlewares/tenantMiddleware")
 
-router.post("/create-order",auth,tenantMiddleware, createOrder);
-router.post("/create-order-admin",auth,tenantMiddleware, createOrderByAdmin);
-router.post("/verify-payment",verifyAdmin,tenantMiddleware, verifyPayment);
-router.post("/verify-payment-admin",verifyAdmin,tenantMiddleware, verifyPaymentByAdmin);
-// router.post("/verify-payment",auth,tenantMiddleware, verifyPayment);
-router.get("/user-payments",auth,tenantMiddleware,getUserPayments)
+router.post("/create-order", auth, tenantMiddleware, createOrder);
+router.post("/create-order-admin", auth, tenantMiddleware, createOrderByAdmin);
+router.post("/verify-payment", verifyAdmin, tenantMiddleware, verifyPayment);
+router.post("/verify-payment-admin", verifyAdmin, tenantMiddleware, verifyPaymentByAdmin);
+router.post("/checkout-details", auth, tenantMiddleware, getCheckoutDetails);
+router.get("/user-payments", auth, tenantMiddleware, getUserPayments)
 
 module.exports = router;

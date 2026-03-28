@@ -73,7 +73,7 @@ exports.getAllPaymentsMonthly = async (req, res) => {
         };
       })
     );
-
+    console.log("Enriched Payments:", enrichedPayments);
     res.json({ success: true, payments: enrichedPayments });
   } catch (error) {
     console.error("Error fetching monthly payments:", error);

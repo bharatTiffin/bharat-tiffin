@@ -47,7 +47,7 @@ const getUserData = async (req, res) => {
             .populate({
                 path: "mealPlan",
                 model: MealPlan,
-                select: "name description price credits type allowances planType validity", // Added allowances, planType, validity
+                select: "name description price credits type allowances planType validity enablePointsSystem allowancePoints", // Added enablePointsSystem, allowancePoints
             })
             .populate({
                 path: "user",
@@ -94,6 +94,9 @@ const getUserData = async (req, res) => {
             if (mealPlan.type === 'Dine In') {
                 // For Dine In plans: include allowances and creditBalances
                 responseData.mealPlan.allowances = mealPlan.allowances || [];
+                responseData.mealPlan.enablePointsSystem = mealPlan.enablePointsSystem !== undefined ? mealPlan.enablePointsSystem : true;
+                responseData.mealPlan.allowancePoints = mealPlan.allowancePoints || [];
+                
                 responseData.credits = {
                     creditBalances: creditDetails.creditBalances || [],
                     usedCredits: creditDetails.usedCredits,
@@ -101,9 +104,10 @@ const getUserData = async (req, res) => {
                     available: 0, // Always 0 for Dine In plans
                     expiryDate: creditDetails.mealPlanExpiryDate,
                     validity: creditDetails.mealPlanValidity,
+                    loyaltyPoints: creditDetails.loyaltyPoints || 0,
                 };
             } else {
-                // For Tiffin System and Custom Plans: include credits
+                // For Tiffin System and Custom Plans: include credits + allowances (selectedTiffinItems) for opt-out
                 responseData.mealPlan.planCredits = mealPlan.credits;
                 responseData.credits = {
                     available: creditDetails.availableCredits,
@@ -111,6 +115,7 @@ const getUserData = async (req, res) => {
                     inrBalance: creditDetails.inrBalance || 0,
                     lowCreditThreshold: creditDetails.lowCreditThreshold,
                     creditBalances: [], // Empty for regular plans
+                    selectedTiffinItems: creditDetails.selectedTiffinItems || [], // Breakfast/Lunch/Dinner allowances for opt-out
                     expiryDate: creditDetails.mealPlanExpiryDate,
                     validity: creditDetails.mealPlanValidity,
                 };
@@ -248,6 +253,7 @@ const getUserMealPlan = async (req, res) => {
 
         // Validate tenantId and userId
         if (!tenantId || !userId) {
+            console.log("Tenant ID and User ID are required.");
             return res.status(400).json({ message: "Tenant ID and User ID are required." });
         }
 

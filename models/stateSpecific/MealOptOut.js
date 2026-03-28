@@ -13,15 +13,21 @@ const MealOptOutSchema = new mongoose.Schema({
         required: true,
     },
     date: {
-        type: String,  // The date of the meal the customer is opting out of
+        type: String,  // The date of the meal (YYYY-MM-DD) the customer is opting out of (e.g. tomorrow)
         required: true,
     },
+    // Which meal allowances opted out (e.g. ['Breakfast', 'Lunch', 'Dinner'])
+    mealTypes: [{
+        type: String,
+        trim: true,
+    }],
     reason: {
         type: String,  // Optional: Reason for opting out
         default: 'No meal today',
     },
 });
 MealOptOutSchema.index({ tenantId: 1, date: -1 });
+MealOptOutSchema.index({ tenantId: 1, customer: 1, date: 1 }, { unique: true });
 
 // module.exports = mongoose.model('MealOptOut', MealOptOutSchema);
 module.exports = MealOptOutSchema;

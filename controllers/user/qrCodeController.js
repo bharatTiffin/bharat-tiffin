@@ -732,7 +732,10 @@ const redeemMeal = async (req, res) => {
     const userCredit = await Credit.findOne({ 
       user: new mongoose.Types.ObjectId(userId), 
       tenantId: new mongoose.Types.ObjectId(tenantId) 
-    }).populate('mealPlan');
+    }).populate({
+      path: 'mealPlan',
+      select: 'type enablePointsSystem allowancePoints'
+    });
 
     if (!userCredit || !userCredit.mealPlan) {
       return res.status(404).json({
@@ -781,7 +784,22 @@ const redeemMeal = async (req, res) => {
     creditBalance.remaining -= 1;
     const remainingCredits = creditBalance.remaining;
 
-    // Save updated credits
+    // ✅ NEW: ADD LOYALTY POINTS IF ENABLED
+    let pointsEarned = 0;
+    if (userCredit.mealPlan.enablePointsSystem && userCredit.mealPlan.allowancePoints) {
+      // Find the points value for the redeemed meal type
+      const allowancePointEntry = userCredit.mealPlan.allowancePoints.find(
+        ap => ap.mealType.toLowerCase() === mealType.toLowerCase()
+      );
+      
+      if (allowancePointEntry) {
+        pointsEarned = allowancePointEntry.points;
+        userCredit.loyaltyPoints += pointsEarned;
+        console.log(`✅ Points earned: ${pointsEarned}, Total points: ${userCredit.loyaltyPoints}`);
+      }
+    }
+
+    // Save updated credits and points
     await userCredit.save();
 
     // ✅ CREATE REDEMPTION RECORD
@@ -830,7 +848,9 @@ const TenantModel = superAdminDB.model('Tenant', TenantSchema);
       mealType,
       redemptionTime: currentTime,
       redemptionDate: redemption.redemptionDate.toISOString().split('T')[0],
-      remainingCredits
+      remainingCredits,
+      pointsEarned,
+      totalLoyaltyPoints: userCredit.loyaltyPoints
     });
 
     return res.status(200).json({
@@ -842,6 +862,8 @@ const TenantModel = superAdminDB.model('Tenant', TenantSchema);
         redemptionTime: currentTime,
         redemptionDate: redemption.redemptionDate.toISOString().split('T')[0],
         remainingCredits: remainingCredits,
+        pointsEarned: pointsEarned,
+        totalLoyaltyPoints: userCredit.loyaltyPoints,
         planType: 'Dine In'
       }
     });
@@ -856,18 +878,21 @@ const TenantModel = superAdminDB.model('Tenant', TenantSchema);
 };
 
 // ✅ NOTIFICATION HELPER FUNCTION
-const sendRedemptionNotifications = async ({ customer, tenant, mealType, redemptionTime, redemptionDate, remainingCredits }) => {
+const sendRedemptionNotifications = async ({ customer, tenant, mealType, redemptionTime, redemptionDate, remainingCredits, pointsEarned = 0, totalLoyaltyPoints = 0 }) => {
   try {
     // Prepare notification data
+    const pointsText = pointsEarned > 0 ? ` You earned ${pointsEarned} loyalty points!` : '';
     const customerNotificationData = {
       title: 'Meal Redeemed Successfully! 🍽️',
-      body: `Your ${mealType} has been redeemed at ${redemptionTime}. Remaining credits: ${remainingCredits}`,
+      body: `Your ${mealType} has been redeemed at ${redemptionTime}. Remaining credits: ${remainingCredits}${pointsText}`,
       data: {
         type: 'meal_redeemed',
         mealType,
         redemptionTime,
         redemptionDate,
-        remainingCredits: remainingCredits.toString()
+        remainingCredits: remainingCredits.toString(),
+        pointsEarned: pointsEarned.toString(),
+        totalLoyaltyPoints: totalLoyaltyPoints.toString()
       }
     };
 

@@ -776,29 +776,51 @@ const getDeliveryDetails = async (req, res) => {
   }
 };
 
+// Get tomorrow's date in IST (YYYY-MM-DD)
+function getTomorrowIST() {
+  const now = new Date();
+  const ist = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  ist.setDate(ist.getDate() + 1);
+  const y = ist.getFullYear();
+  const m = String(ist.getMonth() + 1).padStart(2, '0');
+  const d = String(ist.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 const optOutMeal = async (req, res) => {
   try {
     const customerId = req.user.id;
     const { tenantId } = req.user;
-    const { date } = req.body;
+    const { mealTypes } = req.body; // e.g. ['Breakfast', 'Lunch', 'Dinner']
 
-    // Get MealOptOut model from tenant DB
+    if (!mealTypes || !Array.isArray(mealTypes) || mealTypes.length === 0) {
+      return res.status(400).json({ message: 'Please select at least one meal allowance to opt out.' });
+    }
+
+    const date = getTomorrowIST();
+
     const MealOptOut = req.dbConnection.model("MealOptOut", MealOptOutSchema);
-    
-    // Check if already opted out
-    const existingOptOut = await MealOptOut.findOne({ 
-      customer: customerId, 
-      date: date, 
-      tenantId 
+
+    const tenantIdObj = new mongoose.Types.ObjectId(tenantId);
+    const normalizedMealTypes = mealTypes.map((m) => String(m).trim()).filter(Boolean);
+
+    const existingOptOut = await MealOptOut.findOne({
+      customer: customerId,
+      date,
+      tenantId: tenantIdObj,
     });
 
     if (existingOptOut) {
-      return res.status(400).json({ message: 'Already opted out for this meal' });
+      existingOptOut.mealTypes = normalizedMealTypes;
+      await existingOptOut.save();
+    } else {
+      await MealOptOut.create({
+        customer: customerId,
+        date,
+        tenantId: tenantIdObj,
+        mealTypes: normalizedMealTypes,
+      });
     }
-
-    // Save opt-out record
-    const optOutRecord = new MealOptOut({ customer: customerId, date, tenantId });
-    await optOutRecord.save();
 
     // ========== NOTIFICATION TO ADMIN ==========
     try {
@@ -819,7 +841,8 @@ const optOutMeal = async (req, res) => {
         
         const customerName = customer ? customer.name : 'A customer';
         const messageTitle = '🔔 Meal Opt-Out Alert';
-        const messageBody = `${customerName} has opted out of meal for ${date}`;
+        const mealsStr = (normalizedMealTypes && normalizedMealTypes.length) ? normalizedMealTypes.join(', ') : 'meal';
+        const messageBody = `${customerName} has opted out of ${mealsStr} for tomorrow (${date})`;
 
         console.log(`📤 Sending notification to admin for tenant: ${tenant.tenantName}`);
         
@@ -879,7 +902,9 @@ const optOutMeal = async (req, res) => {
     // ========== END NOTIFICATION ==========
 
     return res.status(200).json({ 
-      message: 'Successfully opted out of meal for today',
+      message: 'Successfully opted out of selected meals for tomorrow.',
+      date,
+      mealTypes: normalizedMealTypes,
       notificationSent: true 
     });
     
@@ -1032,9 +1057,11 @@ const getAllMealPlans = async (req, res) => {
 
 
 
-    const mealPlans = await MealPlan.find({ tenantId });
+    const mealPlans = await MealPlan.find({ tenantId, isActive: true });
 
-    console.log("Get all meal Plan ",mealPlans)
+    console.log("Get all meal Plan ", mealPlans)
+    console.log("All meal plans for tenant (including inactive):", await MealPlan.find({ tenantId }));
+    console.log("Active meal plans for tenant:", mealPlans);
 
     if (!mealPlans || mealPlans.length === 0) {
       return res.status(404).json({ success: false, message: 'No meal plans found' });
@@ -1052,10 +1079,18 @@ const getAllMealPlans = async (req, res) => {
 
 const getAllMealPlans2 = async (req, res) => {
   try {
-    console.log("Get all meal Plan 2 hitted")
-    const {tenantId} = req.user;
+    console.log("Get all meal Plan 2 hitted");
+    // Use referral tenant when user has no tenant yet (e.g. signed up with referral code)
+    let tenantId = req.user.tenantId || req.user.referralTenantId || null;
     const { MealPlan } = req.models; // Ensure models exist
-    console.log("Get all meal Plan ",tenantId)
+    if (tenantId && typeof tenantId === 'string') {
+      tenantId = new mongoose.Types.ObjectId(tenantId);
+    }
+    console.log("Get all meal Plan ", tenantId);
+
+    if (!tenantId) {
+      return res.status(200).json({ success: true, data: [], tenantId: null });
+    }
 
     const cacheKey = `mealPlan:${tenantId}`; // Unique key for caching
         
@@ -1067,13 +1102,15 @@ const getAllMealPlans2 = async (req, res) => {
     // }
     // console.log("Cache Miss: Fetching from MongoDB");
 
+    // Only fetch active meal plans for users
+    const mealPlans = await MealPlan.find({ tenantId, isActive: true });
 
-    const mealPlans = await MealPlan.find({ tenantId });
-
-    console.log("Get all meal Plan ",mealPlans)
+    console.log("Get all meal Plan ", mealPlans)
+    console.log("All meal plans for tenant (including inactive):", await MealPlan.find({ tenantId }));
+    console.log("Active meal plans for tenant:", mealPlans);
 
     if (!mealPlans || mealPlans.length === 0) {
-      return res.status(404).json({ success: false, message: 'No meal plans found' });
+      return res.status(200).json({ success: true, data: [], tenantId });
     }
 
     // const data =mealPlans
@@ -1186,5 +1223,42 @@ const getMealDeliveryHistory = async (req, res) => {
     }
 };
 
+/**
+ * GET tiffin deduction history for the logged-in user (Transaction type=deduction).
+ * Used in Meal History for self-delivery tiffin users to show when money was deducted for which meal.
+ */
+const getTiffinDeductionHistory = async (req, res) => {
+    try {
+        const userId = req.user.id;
+        const { Transaction } = req.models;
+        if (!Transaction) {
+            return res.status(200).json({ success: true, data: [] });
+        }
+        const mongoose = require('mongoose');
+        const list = await Transaction.find({
+            user: new mongoose.Types.ObjectId(userId),
+            type: 'deduction',
+        })
+            .sort({ date: -1 })
+            .limit(60)
+            .lean();
+        const data = list.map((t) => ({
+            _id: t._id,
+            amount: t.amount,
+            mealType: t.mealType || '',
+            mealDate: t.mealDate || '',
+            date: t.date,
+            description: t.description,
+        }));
+        return res.status(200).json({ success: true, data });
+    } catch (error) {
+        console.error('Error fetching tiffin deduction history:', error);
+        return res.status(500).json({
+            success: false,
+            message: 'Failed to retrieve deduction history.',
+            error: error.message,
+        });
+    }
+};
 
-module.exports = { getMealDeliveryHistory,clearTiffinModal,getAllMealPlans2,getAllMealPlans,purchaseMealPlan,updateDeliveryStatus,closeTiffinModal,getDeliverUserData,notifyCustomerTiffin,getDeliveryDetails,optOutMeal,getNotCollectedDeliveriesByUserId,updateDeliveryCollectionStatus };
+module.exports = { getMealDeliveryHistory, getTiffinDeductionHistory, clearTiffinModal,getAllMealPlans2,getAllMealPlans,purchaseMealPlan,updateDeliveryStatus,closeTiffinModal,getDeliverUserData,notifyCustomerTiffin,getDeliveryDetails,optOutMeal,getNotCollectedDeliveriesByUserId,updateDeliveryCollectionStatus };

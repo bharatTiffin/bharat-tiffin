@@ -13,6 +13,8 @@ const mealPrefSchema = require("../models/stateSpecific/MealPref");
 const QRCodeSchema = require("../models/stateSpecific/QRCode");
 const MealRedemptionSchema = require("../models/stateSpecific/MealRedemption");
 const AnnouncementSchema = require('../models/stateSpecific/Announcement');
+const TiffinBatchProcessedSchema = require("../models/stateSpecific/TiffinBatchProcessed");
+const TransactionSchema = require("../models/stateSpecific/Transaction");
 
 
 const mongoose = require('mongoose');
@@ -61,6 +63,8 @@ const tenantMiddleware = async (req, res, next) => {
             QRCode: req.dbConnection.model("QRCode", QRCodeSchema),  
             MealRedemption: req.dbConnection.model("MealRedemption", MealRedemptionSchema),
             Announcement: req.dbConnection.model("Announcement", AnnouncementSchema),
+            TiffinBatchProcessed: req.dbConnection.model("TiffinBatchProcessed", TiffinBatchProcessedSchema),
+            Transaction: req.dbConnection.model("Transaction", TransactionSchema),
         };
 
         console.log("✅ Models attached to request object.");

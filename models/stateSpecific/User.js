@@ -30,6 +30,7 @@ const UserSchema = new mongoose.Schema({
     longitude: { type: Number, default: null },
     resetPasswordToken: String,
     resetPasswordExpire: Date,
+    referralCode: { type: String, default: null }, // optional; from tiffin provider
     createdAt: { type: Date, default: Date.now },
 });
 

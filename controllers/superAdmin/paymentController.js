@@ -523,6 +523,7 @@ const newAdminAccountCreation = async (req, res) => {
       planExpiry: new Date(new Date().setDate(new Date().getDate() + 60)),
     });
     await tenant.save();
+    console.log("Tenant created successfully: ", tenant);
 
 
     // -----------------------------------------------------
@@ -538,12 +539,15 @@ const newAdminAccountCreation = async (req, res) => {
           // state,
           const tenantId=newTenant
 
+          console.log("Creating new delivery user for tenant...");
+
       if (!email || !password) {
           return res.status(400).json({
               success: false,
               message: "Email, password, confirm password, and role are required.",
           });
       }
+      console.log("All required fields are present.");
       // After successful signup, delete the dashboard cache
       // const cacheKey = `dashboard:${tenantId}`;
       // if(cacheKey){
@@ -560,7 +564,7 @@ const newAdminAccountCreation = async (req, res) => {
       // console.log(`Deleted cache for tenant: ${tenantId}`);
 
 
-
+      console.log("Checking if email is already registered as a guest...");
       const existingGuest = await GuestUser.findOne({ email });
       if (existingGuest) {
           return res.status(400).json({
@@ -578,6 +582,7 @@ const newAdminAccountCreation = async (req, res) => {
               message: "Tenant not found.",
           });
       }
+      console.log("Tenant found: ", tenant1);
 
       const hashedPassword1 = await bcrypt.hash(password, 10);
       const newGuestUser = new GuestUser({
@@ -593,10 +598,12 @@ const newAdminAccountCreation = async (req, res) => {
           tenantId: tenantObjectId,
           userId: null
       });
+      console.log("New GuestUser created: ", newGuestUser);
       // Save the user to the global GuestUser collection
       const savedGuestUser = await newGuestUser.save();
       // ✅ Store user in state-specific DB
       req.dbConnection = await connectToStateDB(state)
+      console.log("Database connection established for state:", state);
       if (req.dbConnection) {
           console.log("Storing in state-specific DB")
           const User = req.dbConnection.model("User", UserSchema); // Get the User model from the correct DB
@@ -617,6 +624,7 @@ const newAdminAccountCreation = async (req, res) => {
           const existingGuest = await GuestUser.findOne({ email });
           existingGuest.userId = newUser._id;
           await existingGuest.save();
+          console.log("User saved in state-specific DB and GuestUser updated with userId.");
       } 
       else {
           console.error("Database connection for state not found.");
@@ -625,13 +633,18 @@ const newAdminAccountCreation = async (req, res) => {
               message: "Could not connect to state-specific database.",
           });
       }
-
+      console.log("Delivery user created successfully for tenant.");
     return res.status(200).json({
       success: true,
       message: "Tenant created successfully",
       tenant,
     });
   } catch (error) {
+    console.log("❌ Error creating tenant and delivery user:", error);
+    res.status(500).json({
+      success: false,
+      message: "Error creating tenant and delivery user",
+    });
     console.error("Error:", error);
   }
 };

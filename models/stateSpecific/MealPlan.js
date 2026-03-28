@@ -46,6 +46,34 @@ const MealPlanSchema = new mongoose.Schema({
         },
         default: undefined // Important to prevent an empty array from being created by default
     },
+    // ✅ NEW: Loyalty Points System for Dine In Plans
+    enablePointsSystem: {
+        type: Boolean,
+        default: true, // ON by default
+    },
+    allowancePoints: {
+        type: [{
+            mealType: { type: String, required: true }, // e.g., "Veg", "Chicken", "Egg"
+            points: { type: Number, required: true, default: 0 } // e.g., 1, 0.5, 2
+        }],
+        default: [],
+    },
+    // Tiffin System: meal type name + price per meal (e.g. Breakfast: 70, Lunch: 80, Dinner: 50)
+    tiffinAllowances: {
+        type: [{
+            mealType: { type: String, required: true },
+            price: { type: Number, required: true }
+        }],
+        required: function() {
+            return this.type === 'Tiffin System';
+        },
+        default: undefined
+    },
+    // Allow customers to customize validity based on their payment amount (Tiffin System only)
+    allowCustomValidity: {
+        type: Boolean,
+        default: false,
+    },
     planType:{
         type: String,
         enum: ['daily', 'weekly', 'monthly'],
@@ -63,6 +91,10 @@ const MealPlanSchema = new mongoose.Schema({
     createdAt: {
         type: Date,
         default: Date.now,
+    },
+    isActive: {
+        type: Boolean,
+        default: true,
     },
 });
 

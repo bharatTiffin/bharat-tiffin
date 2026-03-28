@@ -65,6 +65,9 @@ const GuestUserSchema = new mongoose.Schema({
         type:Boolean,
         default:false
     },
+    referralCode: { type: String, default: null },
+    referralTenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", default: null },
+    referralState: { type: String, default: null },
     // fcmToken: { type: String },
     createdAt: { type: Date, default: Date.now },
 });

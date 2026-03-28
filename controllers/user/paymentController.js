@@ -28,7 +28,7 @@ exports.createOrder = async (req, res) => {
     console.log("Create order API hit!");
     const { Payment } = req.models;
 
-    const { amount, planDetails, tenantId, name, contact,notification } = req.body;
+    const { amount, planDetails, tenantId, name, contact, notification, pointsToUse = 0 } = req.body;
     const { mealPlanId } = planDetails;
     const { guestUserId } = req.user;
 
@@ -55,6 +55,10 @@ exports.createOrder = async (req, res) => {
       return res.status(400).json({ success: false, message: "Tenant Razorpay Account ID not configured" });
     }
 
+    // ✅ NEW: Add points to planDetails for tracking
+    const POINT_TO_RUPEE_RATIO = 2; // 1 point = ₹2
+    const pointsDiscount = pointsToUse * POINT_TO_RUPEE_RATIO;
+
     // Create Payment
     const payment = new Payment({
       tenantId,
@@ -63,7 +67,11 @@ exports.createOrder = async (req, res) => {
       transactionId: randomUUID(),
       amount,
       status: "PENDING",
-      planDetails,
+      planDetails: {
+        ...planDetails,
+        pointsToUse: pointsToUse,
+        pointsDiscount: pointsDiscount
+      },
       name,
       contact
     });
@@ -324,17 +332,18 @@ exports.verifyPayment = async (req, res) => {
               const isSamePlan = oldCredit.mealPlan.toString() === payment.planDetails.mealPlanId.toString();
               
               oldCredit.mealPlan = payment.planDetails.mealPlanId;
-              oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId, oldDBConnection);
+              oldCredit.mealPlanValidity = await getMealPlanValidityWithCustom(payment.planDetails.mealPlanId, oldDBConnection, payment.planDetails);
               oldCredit.mealPlanExpiryDate = calculateExpiryDate(oldCredit.mealPlanValidity);
               
               // ✅ CHECK PAYMENT MODE
               if (mealPlan && mealPlan.paymentMode === 'INR_ONLY') {
-                // 🆕 INR ONLY MODE: Add to INR balance, no credits
+                // 🆕 INR ONLY MODE: Add to INR balance + selected meal types (admin knows what to prepare)
                 console.log("Same plan detected! INR_ONLY mode detected! Adding to INR balance...");
                 oldCredit.inrBalance = (oldCredit.inrBalance || 0) + payment.amount;
                 oldCredit.availableCredits = 0;
                 oldCredit.creditBalances = [];
                 oldCredit.usedCredits = 0;
+                oldCredit.selectedTiffinItems = getSelectedTiffinItemsFromPlanDetails(payment.planDetails) || [];
               } else if (mealPlan && mealPlan.type === 'Dine In') {
                 // For Dine In
                 if (isSamePlan) {
@@ -380,6 +389,11 @@ exports.verifyPayment = async (req, res) => {
               
               await oldCredit.save();
               
+              // ✅ NEW: Deduct loyalty points after successful payment
+              if (payment.planDetails.pointsToUse && payment.planDetails.pointsToUse > 0) {
+                await deductLoyaltyPoints(oldCredit, payment.planDetails.pointsToUse);
+              }
+              
               payment.status = "SUCCESS";
               payment.userId = oldUserId;
               payment.response = true;
@@ -418,12 +432,12 @@ exports.verifyPayment = async (req, res) => {
               
                 // ✅ CHECK PAYMENT MODE
                 if (mealPlan && mealPlan.paymentMode === 'INR_ONLY') {
-                  // 🆕 INR ONLY MODE: Reset INR balance for new tenant
+                  // 🆕 INR ONLY MODE: Reset INR balance + selected meal types for new tenant
                   console.log("INR_ONLY mode detected! Resetting INR balance for new tenant...");
                   oldCredit.inrBalance = payment.amount; // Fresh start with new vendor
                   oldCredit.availableCredits = 0;
                   oldCredit.creditBalances = [];
-
+                  oldCredit.selectedTiffinItems = getSelectedTiffinItemsFromPlanDetails(payment.planDetails) || [];
                 } else if (mealPlan && mealPlan.type === 'Dine In') {
                 // For Dine In: use creditBalances instead of availableCredits
                 oldCredit.availableCredits = 0;
@@ -441,7 +455,7 @@ exports.verifyPayment = async (req, res) => {
             } else {
               // Create new Credit entry - MODIFIED TO HANDLE DINE IN
               console.log("Create new Credit entry");
-              await createNewCreditEntryWithDineIn(payment.tenantId, oldUserId, payment.planDetails.mealPlanId, req.dbConnection);
+              await createNewCreditEntryWithDineIn(payment.tenantId, oldUserId, payment.planDetails.mealPlanId, req.dbConnection, payment.amount, payment.planDetails);
             }
 
             //Generate new token for the this user
@@ -551,7 +565,7 @@ exports.verifyPayment = async (req, res) => {
     );
 
     // Step 5: Initialize Credit Model with Meal Plan Details - MODIFIED FOR DINE IN
-    await createNewCreditEntryWithDineIn(payment.tenantId, newUser._id, payment.planDetails.mealPlanId, req.dbConnection,payment.amount);
+    await createNewCreditEntryWithDineIn(payment.tenantId, newUser._id, payment.planDetails.mealPlanId, req.dbConnection, payment.amount, payment.planDetails);
 
     payment.status = "SUCCESS";
     payment.userId = newUser._id;  // Update userId
@@ -621,8 +635,19 @@ exports.verifyPayment = async (req, res) => {
   }
 };
 
+// Helper: derive selected meal types + prices from planDetails (Tiffin System with selectedTiffinIndices)
+const getSelectedTiffinItemsFromPlanDetails = (planDetails) => {
+  if (!planDetails || !Array.isArray(planDetails.selectedTiffinIndices) || !Array.isArray(planDetails.tiffinAllowances)) {
+    return [];
+  }
+  return planDetails.selectedTiffinIndices
+    .map((i) => planDetails.tiffinAllowances[i])
+    .filter(Boolean)
+    .map((a) => ({ mealType: a.mealType, price: Number(a.price) || 0 }));
+};
+
 // NEW HELPER FUNCTION - ADD THIS TO THE BOTTOM OF YOUR FILE
-const createNewCreditEntryWithDineIn = async (tenantId, userId, mealPlanId, dbConnection,paymentAmount = 0) => {
+const createNewCreditEntryWithDineIn = async (tenantId, userId, mealPlanId, dbConnection, paymentAmount = 0, planDetails = null) => {
   const CreditSchema = require("../../models/stateSpecific/Credit");
   const Credit = dbConnection.model("Credit", CreditSchema);
   
@@ -631,8 +656,18 @@ const createNewCreditEntryWithDineIn = async (tenantId, userId, mealPlanId, dbCo
   const MealPlan = dbConnection.model("MealPlan", MealPlanSchema);
   const mealPlan = await MealPlan.findById(mealPlanId);
   
-  const validity = await getMealPlanValidity(mealPlanId, dbConnection);
+  // Check if custom validity is provided in planDetails (for Tiffin System with allowCustomValidity)
+  const customValidity = planDetails?.customValidity || planDetails?.validity;
+  const planValidity = await getMealPlanValidityWithCustom(mealPlanId, dbConnection, null);
+  
+  // Use custom validity if provided and different from plan's default, otherwise use plan's validity
+  const isCustomValidity = customValidity && customValidity !== planValidity;
+  const validity = isCustomValidity ? customValidity : planValidity;
   const expiryDate = calculateExpiryDate(validity);
+  
+  if (isCustomValidity) {
+    console.log(`Using custom validity: ${validity} days (plan default: ${planValidity} days)`);
+  }
   
   let creditData = {
     tenantId,
@@ -645,11 +680,12 @@ const createNewCreditEntryWithDineIn = async (tenantId, userId, mealPlanId, dbCo
   };
   
   if (mealPlan && mealPlan.paymentMode === 'INR_ONLY') {
-    // 🆕 INR ONLY MODE: Set INR balance, no credits
+    // 🆕 INR ONLY MODE: Set INR balance + selected meal types (so admin knows what to prepare)
     console.log("Creating credit entry with INR_ONLY mode");
     creditData.inrBalance = paymentAmount;
     creditData.availableCredits = 0;
     creditData.creditBalances = [];
+    creditData.selectedTiffinItems = getSelectedTiffinItemsFromPlanDetails(planDetails) || [];
 
   } else if (mealPlan && mealPlan.type === 'Dine In') {
     // For Dine In: use creditBalances
@@ -759,18 +795,20 @@ exports.verifyPaymentByAdmin = async (req, res) => {
               const MealPlan = oldDBConnection.model("MealPlan", MealPlanSchema);
               const mealPlan = await MealPlan.findById(payment.planDetails.mealPlanId);
 
+              oldCredit.tenantId = payment.tenantId;
               oldCredit.mealPlan = payment.planDetails.mealPlanId;
               oldCredit.usedCredits = 0;
-              oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId, oldDBConnection);
+              oldCredit.mealPlanValidity = await getMealPlanValidityWithCustom(payment.planDetails.mealPlanId, oldDBConnection, payment.planDetails);
               oldCredit.mealPlanExpiryDate = calculateExpiryDate(oldCredit.mealPlanValidity);
 
               if (mealPlan && mealPlan.paymentMode === 'INR_ONLY') {
-                // 🆕 INR ONLY MODE: Add to INR balance, no credits
+                // INR ONLY MODE: Add to INR balance + selected meal types (admin knows what to prepare)
                 console.log("Same plan detected! INR_ONLY mode detected! Adding to INR balance...");
                 oldCredit.inrBalance = (oldCredit.inrBalance || 0) + payment.amount;
                 oldCredit.availableCredits = 0;
                 oldCredit.creditBalances = [];
                 oldCredit.usedCredits = 0;
+                oldCredit.selectedTiffinItems = getSelectedTiffinItemsFromPlanDetails(payment.planDetails) || [];
               } else if (mealPlan && mealPlan.type === 'Dine In') {
                 // For Dine In: use creditBalances instead of availableCredits
                 oldCredit.availableCredits = 0;
@@ -813,17 +851,17 @@ exports.verifyPaymentByAdmin = async (req, res) => {
               oldCredit.tenantId = payment.tenantId;
               oldCredit.mealPlan = payment.planDetails.mealPlanId;
               oldCredit.usedCredits = 0;
-              oldCredit.mealPlanValidity = await getMealPlanValidity(payment.planDetails.mealPlanId, oldDBConnection);
+              oldCredit.mealPlanValidity = await getMealPlanValidityWithCustom(payment.planDetails.mealPlanId, oldDBConnection, payment.planDetails);
               oldCredit.mealPlanExpiryDate = calculateExpiryDate(oldCredit.mealPlanValidity);
 
               // ✅ CHECK PAYMENT MODE
                 if (mealPlan && mealPlan.paymentMode === 'INR_ONLY') {
-                  // 🆕 INR ONLY MODE: Reset INR balance for new tenant
+                  // 🆕 INR ONLY MODE: Reset INR balance + selected meal types for new tenant
                   console.log("INR_ONLY mode detected! Resetting INR balance for new tenant...");
                   oldCredit.inrBalance = payment.amount; // Fresh start with new vendor
                   oldCredit.availableCredits = 0;
                   oldCredit.creditBalances = [];
-
+                  oldCredit.selectedTiffinItems = getSelectedTiffinItemsFromPlanDetails(payment.planDetails) || [];
                 } else if (mealPlan && mealPlan.type === 'Dine In') {
                 // For Dine In: use creditBalances instead of availableCredits
                 oldCredit.availableCredits = 0;
@@ -841,7 +879,7 @@ exports.verifyPaymentByAdmin = async (req, res) => {
             } else {
               // Create new Credit entry - FIXED: Use createNewCreditEntryWithDineIn
               console.log("Create new Credit entry");
-              await createNewCreditEntryWithDineIn(payment.tenantId, oldUserId, payment.planDetails.mealPlanId, req.dbConnection, payment.amount);
+              await createNewCreditEntryWithDineIn(payment.tenantId, oldUserId, payment.planDetails.mealPlanId, req.dbConnection, payment.amount, payment.planDetails);
             }
 
             // Generate new token for the this user
@@ -897,7 +935,7 @@ exports.verifyPaymentByAdmin = async (req, res) => {
     );
 
     // Step 5: Initialize Credit Model with Meal Plan Details - FIXED: Use createNewCreditEntryWithDineIn
-    await createNewCreditEntryWithDineIn(payment.tenantId, newUser._id, payment.planDetails.mealPlanId, req.dbConnection, payment.amount);
+    await createNewCreditEntryWithDineIn(payment.tenantId, newUser._id, payment.planDetails.mealPlanId, req.dbConnection, payment.amount, payment.planDetails);
 
     payment.status = "SUCCESS";
     payment.userId = newUser._id;  // Update userId
@@ -935,9 +973,106 @@ exports.getUserPayments = async (req, res) => {
     res.json({ success: true, payments });
   } catch (error) {
     console.error("Error fetching user payments:", error);
-    res.status(500).json({ success: false, message: "Failed to fetch payment history" });
+    res.status(500).json({ success: false, message: "Failed to payment history" });
   }
 };
+
+// ✅ NEW: Get Checkout Details with Points Discount
+exports.getCheckoutDetails = async (req, res) => {
+  try {
+    console.log("🛒 Get Checkout Details API hit!");
+    const { mealPlanId, tenantId, pointsToUse = 0 } = req.body;
+    const userId = req.user.id;
+    const userTenantId = req.user.tenantId;
+
+    if (!mealPlanId || !tenantId) {
+      return res.status(400).json({
+        success: false,
+        message: "Meal Plan ID and Tenant ID are required"
+      });
+    }
+
+    // Check if userTenantId exists before calling toString()
+    if (!userTenantId) {
+      console.warn("⚠️ User tenant ID not found in token. Using tenantId from request body.");
+      // If tenantId is not in JWT, we'll skip the validation but log it
+      // This is a fallback for cases where JWT doesn't include tenantId
+    } else if (tenantId !== userTenantId.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: "Unauthorized: Tenant mismatch"
+      });
+    }
+
+    // Get models
+    const { MealPlan, Credit } = req.models;
+
+    // Fetch meal plan
+    const mealPlan = await MealPlan.findById(mealPlanId);
+    if (!mealPlan) {
+      return res.status(404).json({
+        success: false,
+        message: "Meal Plan not found"
+      });
+    }
+
+    // Only for Dine In plans with points system
+    if (mealPlan.type !== 'Dine In' || !mealPlan.enablePointsSystem) {
+      return res.status(400).json({
+        success: false,
+        message: "This plan does not support loyalty points"
+      });
+    }
+
+    // Fetch user's credit and loyalty points
+    const userCredit = await Credit.findOne({
+      user: new mongoose.Types.ObjectId(userId),
+      tenantId: new mongoose.Types.ObjectId(tenantId)
+    });
+
+    // ✅ NEW: For new users without Credit record, return 0 points (don't error)
+    const totalLoyaltyPoints = userCredit?.loyaltyPoints || 0;
+    const planPrice = mealPlan.price || 0;
+
+    // ✅ CALCULATE DISCOUNT: Use conversion ratio (e.g., 50 points = ₹100 => 1 point = ₹2)
+    // Default conversion: 1 point = ₹2 (configurable)
+    const POINT_TO_RUPEE_RATIO = 2; // 1 point = ₹2
+    
+    // Validate and calculate usable points
+    let pointsUsed = Math.min(pointsToUse, totalLoyaltyPoints); // Can't use more than available
+    pointsUsed = Math.max(0, pointsUsed); // Can't use negative
+    
+    const discountAmount = pointsUsed * POINT_TO_RUPEE_RATIO;
+    const finalAmount = Math.max(0, planPrice - discountAmount); // Prevent negative amount
+    console.log("Checkout details calculated:", { planPrice, totalLoyaltyPoints, pointsUsed, discountAmount, finalAmount });
+    // Prepare response
+    res.status(200).json({
+      success: true,
+      data: {
+        mealPlanId: mealPlan._id,
+        mealPlanName: mealPlan.name,
+        planType: mealPlan.type,
+        originalPrice: planPrice,
+        loyaltyPointsAvailable: totalLoyaltyPoints,
+        pointsToUse: pointsUsed,
+        conversionRatio: POINT_TO_RUPEE_RATIO, // 1 point = ₹X
+        discountAmount: discountAmount,
+        finalAmount: finalAmount,
+        allowances: mealPlan.allowances,
+        message: pointsUsed > 0 ? `You saved ₹${discountAmount} with ${pointsUsed} loyalty points!` : 'No points used'
+      }
+    });
+
+  } catch (error) {
+    console.error("❌ Error getting checkout details:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to get checkout details",
+      error: error.message
+    });
+  }
+};
+
 
 
 
@@ -954,13 +1089,25 @@ const getMealPlanCredits = async (mealPlanId,dbConnection) => {
 };
 
 /**
- * Fetches the validity period from the meal plan.
+ * Fetches the validity period from the meal plan, considering custom validity from planDetails.
  */
-const getMealPlanValidity = async (mealPlanId,dbConnection) => {
+const getMealPlanValidityWithCustom = async (mealPlanId, dbConnection, planDetails = null) => {
   const MealPlanSchema = require("../../models/stateSpecific/MealPlan");
   const MealPlan = dbConnection.model("MealPlan", MealPlanSchema);
   const mealPlan = await MealPlan.findById(mealPlanId);
-  return mealPlan ? mealPlan.validity : 0;
+  
+  const planValidity = mealPlan ? mealPlan.validity : 0;
+  
+  // Check if custom validity is provided in planDetails
+  const customValidity = planDetails?.customValidity || planDetails?.validity;
+  
+  // Use custom validity if provided and different from plan's default
+  if (customValidity && customValidity !== planValidity) {
+    console.log(`Using custom validity: ${customValidity} days (plan default: ${planValidity} days)`);
+    return customValidity;
+  }
+  
+  return planValidity;
 };
 
 /**
@@ -994,4 +1141,25 @@ const createNewCreditEntry = async (tenantId, userId, mealPlanId, dbConnection) 
 
   await newCredit.save();
 };
+
+// ✅ NEW: Helper function to deduct loyalty points after successful payment
+const deductLoyaltyPoints = async (creditRecord, pointsToDeduct) => {
+  try {
+    if (!creditRecord || pointsToDeduct <= 0) {
+      return;
+    }
+
+    const currentPoints = creditRecord.loyaltyPoints || 0;
+    const pointsAfterDeduction = Math.max(0, currentPoints - pointsToDeduct);
+    
+    creditRecord.loyaltyPoints = pointsAfterDeduction;
+    await creditRecord.save();
+    
+    console.log(`✅ Loyalty points deducted: ${pointsToDeduct}, Remaining: ${pointsAfterDeduction}`);
+  } catch (error) {
+    console.error("❌ Error deducting loyalty points:", error);
+    // Don't throw - payment should succeed even if points deduction fails
+  }
+};
+
 

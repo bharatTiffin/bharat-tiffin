@@ -65,6 +65,39 @@ const getAllCustomers = async (req, res) => {
                     preserveNullAndEmptyArrays: true, // If no meal plan, still return user
                 },
             },
+            // Lookup total payments for INR calculation
+            {
+                $lookup: {
+                    from: 'payments',
+                    let: { userId: '$_id' },
+                    pipeline: [
+                        {
+                            $match: {
+                                $expr: {
+                                    $and: [
+                                        { $eq: ['$userId', '$$userId'] },
+                                        { $eq: ['$tenantId', objectIdTenantId] },
+                                        { $eq: ['$status', 'SUCCESS'] }
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            $group: {
+                                _id: null,
+                                totalInrAdded: { $sum: '$amount' }
+                            }
+                        }
+                    ],
+                    as: 'paymentStats'
+                },
+            },
+            {
+                $unwind: {
+                    path: '$paymentStats',
+                    preserveNullAndEmptyArrays: true,
+                },
+            },
             ...(planType ? [{
                 $match: {
                     'mealPlanDetails.type': planType
@@ -74,6 +107,7 @@ const getAllCustomers = async (req, res) => {
                 $project: {
                     name: 1,
                     email: 1,
+                    contact: 1,
                     // isQRScannerActive: 1,
                     isQRScannerActive: { 
                       $ifNull: ['$isQRScannerActive', true] 
@@ -102,6 +136,17 @@ const getAllCustomers = async (req, res) => {
                             then: '$mealPlanDetails.allowances',
                             else: '$$REMOVE' // Remove field if not Dine In
                         }
+                    },
+                    // Include selectedTiffinItems for Tiffin System
+                    selectedTiffinItems: {
+                        $cond: {
+                            if: { $eq: ['$mealPlanDetails.type', 'Tiffin System'] },
+                            then: '$creditDetails.selectedTiffinItems',
+                            else: '$$REMOVE'
+                        }
+                    },
+                    totalInrAdded: {
+                        $ifNull: ['$paymentStats.totalInrAdded', 0]
                     },
                     // Include creditBalances array for all users (especially useful for Dine In)
                     creditBalances: '$creditDetails.creditBalances',
@@ -133,9 +178,9 @@ const getAllCustomers = async (req, res) => {
 const updateCustomerCreditAndPayment = async (req, res) => {
   try {
     console.log('🔄 Updating customer credit and payment...');
-    const { paymentId, newCredits, newValidity, newPrice, tenantId } = req.body;
+    const { paymentId, newCredits, newValidity, newPrice, tenantId, selectedTiffinItems } = req.body;
     
-    console.log('Data received for update:', { paymentId, newCredits, newValidity, newPrice, tenantId });
+    console.log('Data received for update:', { paymentId, newCredits, newValidity, newPrice, tenantId, selectedTiffinItems });
 
     // Get models
     const { Payment, Credit } = req.models;
@@ -193,6 +238,23 @@ const updateCustomerCreditAndPayment = async (req, res) => {
           mealType: allowance.mealType,
           remaining: allowance.quantity
         }));
+      }
+    } else if (mealPlan && mealPlan.type === 'Tiffin System') {
+      // For Tiffin System: handle based on payment mode
+      if (mealPlan.paymentMode === 'INR_ONLY') {
+        // For INR_ONLY: set inrBalance to the new price (not add, as balance was already set during payment verification)
+        credit.inrBalance = newPrice || mealPlan.price || 0;
+        credit.availableCredits = 0;
+        // Save selected tiffin items if provided
+        if (selectedTiffinItems && selectedTiffinItems.length > 0) {
+          credit.selectedTiffinItems = selectedTiffinItems;
+        } else if (mealPlan.tiffinAllowances) {
+          credit.selectedTiffinItems = mealPlan.tiffinAllowances;
+        }
+      } else {
+        // For CREDITS_ONLY: use newCredits
+        credit.availableCredits = newCredits !== null && newCredits !== undefined ? newCredits : credit.availableCredits;
+        credit.creditBalances = [];
       }
     } else {
       // For regular plans: use newCredits or fallback to current credits
@@ -360,7 +422,7 @@ const calculateExpiryDate = (validity) => {
 const renewCustomerPlan = async (req, res) => {
   try {
     console.log("renewCustomerPlan API Hit!!!");
-    const { customerId } = req.body;
+    const { customerId, mealPlanId } = req.body;
     const tenantId = req.user.tenantId;
     
     const { Credit, MealPlan, Payment, User } = req.models;
@@ -371,41 +433,64 @@ const renewCustomerPlan = async (req, res) => {
       return res.status(404).json({ message: "Customer not found" });
     }
     
-    // 2. Get the meal plan details
-    const mealPlan = await MealPlan.findById(credit.mealPlan);
-    if (!mealPlan) {
-      return res.status(404).json({ message: "Meal plan not found" });
+    // 2. Determine which meal plan to renew with
+    let renewalPlan = null;
+    if (mealPlanId) {
+      // Admin selected a specific plan for renewal
+      renewalPlan = await MealPlan.findById(mealPlanId);
+      if (!renewalPlan) {
+        return res.status(404).json({ message: "Selected meal plan not found" });
+      }
+      console.log(`✅ Renewing with selected plan: ${renewalPlan.name}`);
+    } else {
+      // Fallback to current plan
+      renewalPlan = await MealPlan.findById(credit.mealPlan);
+      if (!renewalPlan) {
+        return res.status(404).json({ message: "Meal plan not found" });
+      }
+      console.log(`✅ Renewing with current plan: ${renewalPlan.name}`);
     }
     
     // 3. Get user details for payment
     const user = await User.findById(customerId);
     
+    // Calculate renewal amount based on plan type
+    let renewalAmount = renewalPlan.price;
+    if (renewalPlan.type === 'Tiffin System' && renewalPlan.paymentMode === 'INR_ONLY') {
+      // Calculate based on tiffin items if available
+      if (renewalPlan.tiffinAllowances && renewalPlan.tiffinAllowances.length > 0) {
+        const dailyTotal = renewalPlan.tiffinAllowances.reduce((sum, item) => sum + (item.price || 0), 0);
+        renewalAmount = dailyTotal * renewalPlan.validity;
+      }
+    }
+
     // 4. Create payment record automatically (marked as SUCCESS since admin is doing it)
     const payment = new Payment({
       tenantId,
       userId: customerId,
       guestUserId: customerId,
       transactionId: `ADMIN_RENEW_${Date.now()}`,
-      amount: mealPlan.price,
+      amount: renewalAmount,
       status: "SUCCESS",
       name: user.name,
       contact: user.contact,
       planDetails: {
-        mealPlanId: mealPlan._id,
-        name: mealPlan.name,
-        type: mealPlan.type,
-        price: mealPlan.price,
-        validity: mealPlan.validity,
-        paymentMode: mealPlan.paymentMode // 🆕 Include payment mode in payment record
+        mealPlanId: renewalPlan._id,
+        name: renewalPlan.name,
+        type: renewalPlan.type,
+        price: renewalAmount,
+        validity: renewalPlan.validity,
+        paymentMode: renewalPlan.paymentMode,
+        selectedTiffinItems: renewalPlan.tiffinAllowances || []
       },
       response: true
     });
     await payment.save();
     
     // 5. Update credits/balance based on plan type and payment mode
-    if (mealPlan.type === "Dine In") {
+    if (renewalPlan.type === "Dine In") {
       // For Dine In: Add new allowances to existing creditBalances
-      const newAllowances = mealPlan.allowances.map(allowance => ({
+      const newAllowances = renewalPlan.allowances.map(allowance => ({
         mealType: allowance.mealType,
         remaining: allowance.quantity
       }));
@@ -423,26 +508,26 @@ const renewCustomerPlan = async (req, res) => {
       
       console.log("✅ Dine In: Added meal allowances to creditBalances");
       
-    } else if (mealPlan.type === "Tiffin System") {
+    } else if (renewalPlan.type === "Tiffin System") {
       // 🆕 Check payment mode for Tiffin System
-      if (mealPlan.paymentMode === 'INR_ONLY') {
-        // ✅ For INR_ONLY: Add to INR balance
-        credit.inrBalance = (credit.inrBalance || 0) + mealPlan.price;
+      if (renewalPlan.paymentMode === 'INR_ONLY') {
+        // ✅ For INR_ONLY: Add to INR balance using the calculated renewalAmount
+        credit.inrBalance = (credit.inrBalance || 0) + renewalAmount;
         credit.availableCredits = 0; // Ensure credits are zero
         credit.creditBalances = []; // Clear any credit balances
-        console.log(`✅ Tiffin System (INR_ONLY): Added ₹${mealPlan.price} to INR balance. New balance: ₹${credit.inrBalance}`);
+        console.log(`✅ Tiffin System (INR_ONLY): Added ₹${renewalAmount} to INR balance. New balance: ₹${credit.inrBalance}`);
         
       } else {
         // ✅ For CREDITS_ONLY: Add to availableCredits
-        credit.availableCredits = (credit.availableCredits || 0) + mealPlan.credits;
-        console.log(`✅ Tiffin System (CREDITS_ONLY): Added ${mealPlan.credits} credits. New total: ${credit.availableCredits}`);
+        credit.availableCredits = (credit.availableCredits || 0) + renewalPlan.credits;
+        console.log(`✅ Tiffin System (CREDITS_ONLY): Added ${renewalPlan.credits} credits. New total: ${credit.availableCredits}`);
       }
       
     } else {
       // For Custom Plan: Add new credits (if applicable)
-      if (mealPlan.credits) {
-        credit.availableCredits = (credit.availableCredits || 0) + mealPlan.credits;
-        console.log(`✅ Custom Plan: Added ${mealPlan.credits} credits. New total: ${credit.availableCredits}`);
+      if (renewalPlan.credits) {
+        credit.availableCredits = (credit.availableCredits || 0) + renewalPlan.credits;
+        console.log(`✅ Custom Plan: Added ${renewalPlan.credits} credits. New total: ${credit.availableCredits}`);
       }
     }
     
@@ -462,13 +547,13 @@ const renewCustomerPlan = async (req, res) => {
     }
 
     const newExpiryDate = new Date(extensionStartDate);
-    newExpiryDate.setDate(newExpiryDate.getDate() + mealPlan.validity);
+    newExpiryDate.setDate(newExpiryDate.getDate() + renewalPlan.validity);
 
     credit.mealPlanExpiryDate = newExpiryDate;
 
     const MS_PER_DAY = 24 * 60 * 60 * 1000;
     const remainingDays = Math.ceil((newExpiryDate.getTime() - currentDate.getTime()) / MS_PER_DAY);
-    credit.mealPlanValidity = Math.max(remainingDays, mealPlan.validity);
+    credit.mealPlanValidity = Math.max(remainingDays, renewalPlan.validity);
 
     console.log(`📅 New expiry date: ${newExpiryDate.toLocaleDateString()} (${credit.mealPlanValidity} days)`);
     

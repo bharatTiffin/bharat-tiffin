@@ -78,9 +78,10 @@ const getTiffinSystemCustomers = async (req, res) => {
         console.log("customers: ", customers);
 
         if (customers.length === 0) {
-            return res.status(404).json({
-                success: false,
+            return res.status(200).json({
+                success: true,
                 message: "No customers found",
+                customers: [],
             });
         }
 
@@ -521,8 +522,9 @@ const getAllDeliveries = async (req, res) => {
 
         if (!deliveries.length) {
             return res.status(200).json({
-                success: false,
+                success: true,
                 message: "No deliveries found.",
+                deliveryPersons: [],
             });
         }
 
@@ -733,7 +735,7 @@ const adminReportMissedTiffins = async(req,res)=>{
         
         // Check if there are any missed deliveries
         if (missedDeliveries.length === 0) {
-            return res.status(404).json({ message: 'No missed deliveries found' });
+            return res.status(200).json([]);
         }
         
         // Send the missed deliveries as a response

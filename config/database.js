@@ -63,7 +63,10 @@ const connectToStateDB = async (stateName) => {
 
     // Create new connection
     console.log(`🚀 Connecting to ${isTestMode ? 'TEST' : 'PRODUCTION'} DB: ${dbName}`);
-    const connection = mongoose.createConnection(dbURI);
+    const connection = mongoose.createConnection();
+    connection.openUri(dbURI).catch((error) => {
+      console.error(`❌ State DB SRV connection failed for ${dbName}:`, error.message);
+    });
 
     // Store connection in cache
     connections[dbName] = connection;

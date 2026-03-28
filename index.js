@@ -1,11 +1,15 @@
 const express = require('express');
 const app = express();
 require("dotenv").config();
+const dns = require('dns');
 const stripe = require("stripe")("sk_test_51QcLAFSEdSgPvqXOiNJlXGZM9YmI3dBMLg85xbbtKyV1j62itxlMetUKcYGA5wsmXPRVpbi6S1bE6QObt7qSsaNH00GbFCtPEF");
 const admin = require('firebase-admin');  
 const mongoose = require("mongoose");
 const { Expo } = require('expo-server-sdk');
 const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
+
+// Force stable public DNS resolvers for MongoDB SRV lookup in local development.
+dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 // Firebase Admin Configuration
 const serviceAccount = {
@@ -75,13 +79,15 @@ const imageRoutes = require("./routes/admin/imageRoutes")
 const qrCodeRoutes = require("./routes/admin/qrCode")
 const adminAnnouncementRoutes = require('./routes/admin/announcementRoutes');
 const adminReviewRoutes = require('./routes/admin/reviewRoutes');
+const referralCode = require('./routes/admin/referralCodeRoutes');
 
-//Admin Routes
+//Admin Routes (specific paths like get-referral must be registered before parametric routes like /:employeeId)
 app.use('/api/admin', adminauthRoutes);  // Admin Authentication (Register & Login)
 app.use('/api/admin', adminMealPlan);  // Admin create Meal Plan
 app.use('/api/admin', deliveryRoutes);  // Admin getDeliveryUser
 app.use('/api/admin', customerRoutes);  // Admin Customers
 app.use('/api/admin', mealExpenseRoutes);  // Admin mealExpenseTracker
+app.use('/api/admin', referralCode);  // Admin Referral Code (before attandanceRoutes so GET /get-referral is not matched as /:employeeId)
 app.use('/api/admin', attandanceRoutes);  // Admin Employee Attandance
 app.use('/api/admin', todayMealRoutes);  // Admin Todays Meal
 app.use('/api/admin', dashboardRoutes);  // Admin Dashboard Data
@@ -106,9 +112,11 @@ const tenantAnalyticsRoutes = require("./routes/user/tenantAnalyticsRoutes")
 const qrRoutes = require("./routes/user/qrCodeRoutes")
 const customerAnnouncementRoutes = require('./routes/user/announcementRoutes')
 const reviewRoutes = require('./routes/user/reviewRoutes')
+const exploreRoutes = require('./routes/user/exploreRoutes')
 
 //User Routes
-app.use('/api/user', userauthRoutes);  // User Authentication (Register & Login)
+app.use('/api/user', userauthRoutes);
+app.use('/api/user', exploreRoutes);  // User Authentication (Register & Login)
 app.use("/api/user",userDataRoutes)
 app.use('/api/user', userMealPurchaseRoutes);  // MealPlanPurchase
 app.use('/api/user', userdeliveryRoute);  // Deliveiresget

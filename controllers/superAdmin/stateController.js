@@ -4,7 +4,6 @@ const { connectToStateDB, connections } = require("../../config/database");
 require("dotenv").config();
 
 const BASE_MONGO_URI = process.env.BASE_MONGO_URI;
-console.log("BASE_MONGO_URI:", BASE_MONGO_URI);
 
 exports.createState = async (req, res) => {
   try {
