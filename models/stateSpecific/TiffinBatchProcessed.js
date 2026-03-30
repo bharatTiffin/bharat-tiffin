@@ -26,6 +26,12 @@ const TiffinBatchProcessedSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
+  // Tracks exactly which users have already been deducted for this meal/date.
+  // If empty on legacy records, treat as fully processed for backward compatibility.
+  processedUserIds: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+  }],
   userCount: { type: Number, default: 0 },
   totalAmountDeducted: { type: Number, default: 0 },
 });

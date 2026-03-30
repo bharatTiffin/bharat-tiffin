@@ -1520,16 +1520,37 @@ const getDailyDispatchSummary = async (req, res) => {
       date,
     });
 
-    const processedSet = new Set(processed.map((p) => p.mealType));
+    const processedMap = new Map(processed.map((p) => [p.mealType, p]));
 
     // 🔥 Build summary dynamically for all meal types
     const summary = {};
     for (const mealType of MEAL_TYPES) {
       const mealUsers = buildMealList(mealType);
+      const batchDoc = processedMap.get(mealType);
+
+      let usersForDispatch = mealUsers;
+      let isProcessed = false;
+
+      if (batchDoc) {
+        const processedUserIds = Array.isArray(batchDoc.processedUserIds)
+          ? batchDoc.processedUserIds.map((id) => id.toString())
+          : [];
+
+        // Legacy records (without processedUserIds) represent fully processed batches.
+        if (processedUserIds.length === 0) {
+          usersForDispatch = [];
+          isProcessed = true;
+        } else {
+          const processedUserSet = new Set(processedUserIds);
+          usersForDispatch = mealUsers.filter((u) => !processedUserSet.has(u.userId));
+          isProcessed = usersForDispatch.length === 0 && mealUsers.length > 0;
+        }
+      }
+
       summary[mealType] = {
-        count: mealUsers.length,
-        processed: processedSet.has(mealType),
-        users: mealUsers,
+        count: usersForDispatch.length,
+        processed: isProcessed,
+        users: usersForDispatch,
       };
     }
 
@@ -1551,7 +1572,8 @@ const getDailyDispatchSummary = async (req, res) => {
 
 /**
  * POST process bulk delivery for one meal type.
- * Deducts INR for all included Tiffin users (minus excludeUserIds), creates transaction log, marks batch processed.
+ * Deducts INR for all included Tiffin users (minus excludeUserIds), creates transaction log,
+ * and tracks per-user processing so admins can process remaining users later.
  */
 const processBulkDelivery = async (req, res) => {
   try {
@@ -1585,7 +1607,13 @@ const processBulkDelivery = async (req, res) => {
       date,
       mealType,
     });
-    if (existing) {
+
+    const existingProcessedUserIds = Array.isArray(existing?.processedUserIds)
+      ? existing.processedUserIds.map((id) => id.toString())
+      : [];
+
+    // Backward compatibility: old records had no user-level tracking and mean fully processed.
+    if (existing && existingProcessedUserIds.length === 0) {
       return res.status(400).json({
         success: false,
         message: `${mealType} for ${date} is already processed. No double deduction.`,
@@ -1602,11 +1630,14 @@ const processBulkDelivery = async (req, res) => {
     let processedCount = 0;
     let skippedInsufficient = 0;
     let totalDeducted = 0;
+    const newlyProcessedUserIds = [];
+    const existingProcessedUserSet = new Set(existingProcessedUserIds);
 
     const mealTypeLower = mealType.toLowerCase();
     for (const cred of tiffinCredits) {
       const userId = cred.user._id.toString();
       if (excludeSet.has(userId)) continue;
+      if (existingProcessedUserSet.has(userId)) continue;
       const userOptOutMeals = optOutByUser.get(userId);
       if (userOptOutMeals && userOptOutMeals.has(mealTypeLower)) continue;
 
@@ -1640,6 +1671,7 @@ const processBulkDelivery = async (req, res) => {
 
       totalDeducted += price;
       processedCount += 1;
+      newlyProcessedUserIds.push(cred.user._id);
 
       const pushToken = cred.user.fcmToken;
       const messageTitle = "Thank you for today's meal!";
@@ -1669,13 +1701,35 @@ const processBulkDelivery = async (req, res) => {
       }
     }
 
-    await TiffinBatchProcessed.create({
-      tenantId: tenantIdObj,
-      date,
-      mealType,
-      userCount: processedCount,
-      totalAmountDeducted: totalDeducted,
-    });
+    if (newlyProcessedUserIds.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: `No eligible users left to process for ${mealType} on ${date}.`,
+      });
+    }
+
+    if (existing) {
+      const mergedIds = [
+        ...existingProcessedUserIds,
+        ...newlyProcessedUserIds.map((id) => id.toString()),
+      ];
+      const uniqueMergedIds = Array.from(new Set(mergedIds)).map((id) => new mongoose.Types.ObjectId(id));
+
+      existing.processedUserIds = uniqueMergedIds;
+      existing.userCount = uniqueMergedIds.length;
+      existing.totalAmountDeducted = Number(existing.totalAmountDeducted || 0) + totalDeducted;
+      existing.processedAt = new Date();
+      await existing.save();
+    } else {
+      await TiffinBatchProcessed.create({
+        tenantId: tenantIdObj,
+        date,
+        mealType,
+        processedUserIds: newlyProcessedUserIds,
+        userCount: newlyProcessedUserIds.length,
+        totalAmountDeducted: totalDeducted,
+      });
+    }
 
     return res.status(200).json({
       success: true,
