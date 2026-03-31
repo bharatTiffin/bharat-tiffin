@@ -1103,13 +1103,13 @@ const getAllMealPlans2 = async (req, res) => {
     // console.log("Cache Miss: Fetching from MongoDB");
 
     // Only fetch active meal plans for users
-    const mealPlans = await MealPlan.find({ tenantId, isActive: true });
+    const allMealPlans = await MealPlan.find({ tenantId });
 
-    console.log("Get all meal Plan ", mealPlans)
-    console.log("All meal plans for tenant (including inactive):", await MealPlan.find({ tenantId }));
-    console.log("Active meal plans for tenant:", mealPlans);
+    console.log("Get all meal Plan ", allMealPlans)
+    // console.log("All meal plans for tenant (including inactive):", await MealPlan.find({ tenantId }));
+    // console.log("Active meal plans for tenant:", mealPlans);
 
-    if (!mealPlans || mealPlans.length === 0) {
+    if (!allMealPlans || allMealPlans.length === 0) {
       return res.status(200).json({ success: true, data: [], tenantId });
     }
 
@@ -1118,6 +1118,10 @@ const getAllMealPlans2 = async (req, res) => {
     // await redisClient.set(cacheKey, JSON.stringify(data), {
       // EX: 600, // Expire after 600 seconds (10 minutes)
     // });
+    //write a code i wihc i will show all the meal plan that has isActive true
+    const mealPlans = allMealPlans.filter(mp => mp?.isActive === true); // Filter for meal plans where isActive is explicitly set to true
+    console.log("Active meal plans for tenant:", mealPlans);
+
     const data = { success: true, data: mealPlans }; // Ensure response matches API format
     // await redisClient.set(cacheKey, JSON.stringify(data), { EX: 600 });
 
