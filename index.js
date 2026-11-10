@@ -144,6 +144,12 @@ app.use('/api/delivery', delvieryuserauthRoutes);  // User Authentication (Regis
 
 
 
+// ----------------------------- Cron (UptimeRobot) -------------------------------
+const planExpiryRoutes = require('./routes/cron/planExpiryRoutes');
+app.use('/api/cron', planExpiryRoutes);  // Zero expired plans + expiry notifications
+// -----------------------------------------------------------------------
+
+
 //Direct notification
 const sendNotificationToUser = async (req, res) => {
   console.log("Send Notification to User");

@@ -58,6 +58,11 @@ const CreditSchema = new mongoose.Schema({
         type: Date,
         default: null,
     },
+    // Plan-expiry job bookkeeping. Each stores the expiry date it relates to, so after a
+    // renewal (new expiry date) the student automatically gets notifications again.
+    expiryReminderSentFor: { type: Date, default: null }, // "expires tomorrow" already sent for this expiry
+    expiryNotifyPending: { type: Date, default: null },   // credits were zeroed; "plan expired" push still to send
+    expiryNotifiedFor: { type: Date, default: null },     // "plan expired" already sent for this expiry
     // Tiffin System (INR_ONLY): meal types user selected + price per meal (e.g. Breakfast: 70, Lunch: 80) — so admin knows what to prepare
     selectedTiffinItems: [{
         mealType: { type: String },

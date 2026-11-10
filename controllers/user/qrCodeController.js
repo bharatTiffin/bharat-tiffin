@@ -449,18 +449,25 @@ const { superAdminDB } = require('../../config/db');
 const { Expo } = require('expo-server-sdk');
 require('dotenv').config();
 const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
+const { isPlanExpired } = require('../../utils/planExpiry');
+
+const PLAN_EXPIRED_RESPONSE = {
+  success: false,
+  errorCode: 'PLAN_EXPIRED',
+  message: 'Your meal plan has expired. Please renew your plan to continue.'
+};
 
 // const scanQRCode = async (req, res) => {
 //   try {
 //     const { tenantId } = req.params; // From QR URL: /user/scan/{tenantId}
 //     const userId = req.user.id;
 //     const userTenantId = req.user.tenantId;
-    
+
 //     console.log('🔍 User scanning QR code...');
 //     console.log('QR Tenant ID:', tenantId);
 //     console.log('User Tenant ID:', userTenantId);
 
-//     const user = await User.findOne({ 
+//     const user = await User.findOne({
 //       _id: userId, 
 //       tenantId: tenantId 
 //     });
@@ -642,6 +649,11 @@ const scanQRCode = async (req, res) => {
       });
     }
 
+    // Plan validity is over (the daily sweep also zeroes credits, this closes the gap before it runs)
+    if (isPlanExpired(userCredit.mealPlanExpiryDate)) {
+      return res.status(403).json(PLAN_EXPIRED_RESPONSE);
+    }
+
     // ONLY handle Dine In plans
     if (userCredit.mealPlan.type !== 'Dine In') {
       return res.status(400).json({
@@ -742,6 +754,11 @@ const redeemMeal = async (req, res) => {
         success: false,
         message: 'No active meal plan found'
       });
+    }
+
+    // Plan validity is over - no redemption even if credits are left
+    if (isPlanExpired(userCredit.mealPlanExpiryDate)) {
+      return res.status(403).json(PLAN_EXPIRED_RESPONSE);
     }
 
     // ✅ ONLY DINE IN PLANS ALLOWED
