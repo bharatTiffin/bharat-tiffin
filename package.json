@@ -1,11 +1,11 @@
 {
   "name": "bharat-tiffin-backendcode_new_2",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "src/server.js",
   "scripts": {
-    "start": "node index.js",
-    "dev": "nodemon index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "test": "node --test test/flow.test.js"
   },
   "keywords": [],
   "author": "",
