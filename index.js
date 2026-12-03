@@ -8,6 +8,7 @@ const mongoose = require("mongoose");
 const { Expo } = require('expo-server-sdk');
 const expo = new Expo({ accessToken: process.env.EXPO_ACCESS_TOKEN });
 
+
 // Force stable public DNS resolvers for MongoDB SRV lookup in local development.
 dns.setServers(['8.8.8.8', '1.1.1.1']);
 
