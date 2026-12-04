@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const cloudinary = require('cloudinary').v2;
+const { refreshRating } = require('../services/reviews');
 const { User, Provider, Event, Rating, Report } = require('../models');
 const { auth, signToken } = require('../middleware/auth');
 const { fail, wrap, text, phone } = require('../utils/http');
@@ -77,6 +78,11 @@ router.delete('/me', auth, wrap(async (req, res) => {
       await Promise.all(provider.photos.map((photo) => cloudinary.uploader.destroy(photo.publicId).catch(() => {})));
     }
   }
+  // Anything this person did as a visitor to other listings.
+  const visitor = `u:${req.user._id}`;
+  const rated = await Rating.distinct('provider', { visitor });
+  await Promise.all([Rating.deleteMany({ visitor }), Event.deleteMany({ visitor }), Report.deleteMany({ visitor })]);
+  await Promise.all(rated.map((providerId) => refreshRating(providerId)));
   await User.deleteOne({ _id: req.user._id });
   res.json({ success: true });
 }));
